@@ -31,9 +31,8 @@ const HERO_BACKGROUNDS = {
 
 const HERO_INTRO_TEXT = "Hello,\nI'm Vedant Khare.";
 const HERO_SCRIPT_WORD = "Hello";
-// After "Hello," is written, a neon "Vice City" melts in beside it (0.9 s), then the
-// intro line types below. The pause lets the neon finish before typing resumes.
-const HERO_NEON_WORD = "Vice City";
+// After "Hello," is written, the neon "vice city" (Rockstar logo lettering) melts in
+// beside it (0.9 s), then the intro line types below. The pause lets the neon finish.
 const HERO_NEON_AFTER = "Hello,".length;
 const HERO_NEON_PAUSE_MS = 1100;
 const HERO_INTRO_LABEL = "Hello, Vice City. I'm Vedant Khare.";
@@ -376,7 +375,6 @@ const Hero = () => {
         {defaultPart}
         {caret}{" "}
         <HeroNeonWord
-          word={HERO_NEON_WORD}
           show={isNeonShown}
           neon={!disableHeavyVisuals}
         />
