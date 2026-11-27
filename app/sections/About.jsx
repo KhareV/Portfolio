@@ -18,6 +18,11 @@ import {
 import useDeviceDetection from "../hooks/useDeviceDetection.jsx";
 import SceneBoundary from "../components/SceneBoundary.jsx";
 
+// Hanging ID badge (React Bits Lanyard, three.js): client-only, loaded when the card nears view.
+const Lanyard = dynamic(() => import("../components/Lanyard.jsx"), {
+  ssr: false,
+});
+
 // Holographic profile card (React Bits HoloCard): client-only, loaded when the card nears view.
 const HoloCard = dynamic(() => import("../components/HoloCard.jsx"), {
   ssr: false,
@@ -26,6 +31,7 @@ const HoloCard = dynamic(() => import("../components/HoloCard.jsx"), {
 const EMAIL_ADDRESS = "kharevedant05@gmail.com";
 const PROFILE_NAME = "Vedant Khare";
 const PROFILE_IMAGE_SRC = "/newimages/vedant-profile.jpg";
+const BADGE_IMAGE_SRC = "/newimages/vedant-badge.webp";
 const PROFILE_MARQUEE_COUNT = 7;
 const COPY_RESET_DELAY_MS = 4000;
 const SOFT_CARD_CLASS =
@@ -122,6 +128,18 @@ const ProfileTickerRow = memo(function ProfileTickerRow({
   );
 });
 
+// Profile photo shown in the badge area before the lanyard mounts, when heavy
+// visuals are off (phones, reduced motion), or if the 3D scene fails.
+const profilePhoto = (
+  <Image
+    src={PROFILE_IMAGE_SRC}
+    alt="Portrait of Vedant Khare"
+    fill
+    sizes="(max-width: 768px) 100vw, (max-width: 1280px) 45vw, 30vw"
+    className="object-cover"
+  />
+);
+
 // Plain card shown before the holo card mounts, when heavy visuals are off, or if it fails.
 const holoCardStatic = (width) => (
   <div
@@ -142,6 +160,12 @@ const About = ({ disableHeavyVisuals = false }) => {
   const { isMobile } = useDeviceDetection();
   const [hasCopied, setHasCopied] = useState(false);
   const copyResetTimeoutRef = useRef(null);
+  const lanyardRef = useRef(null);
+  const isLanyardNear = useInView(lanyardRef, {
+    once: true,
+    margin: "260px 0px",
+  });
+  const shouldRenderLanyard = !disableHeavyVisuals && isLanyardNear;
   const holoCardRef = useRef(null);
   const isHoloCardNear = useInView(holoCardRef, {
     once: true,
@@ -203,59 +227,58 @@ const About = ({ disableHeavyVisuals = false }) => {
           "px-2 sm:px-4 md:px-8",
         )}
       >
-        {/* First Grid Item */}
+        {/* First Grid Item - Profile: hanging ID badge, name ticker, intro */}
         <AnimatedCard
-          className="col-span-1 md:col-span-1 xl:row-span-3 relative"
+          className="col-span-1 md:col-span-1 xl:row-span-3"
           delay={0.3}
         >
-          {/* Background Container */}
-          <div className={cn("w-full xl:w-4/5 mx-auto", SOFT_CARD_CLASS)}>
-            {/* Marquee Container */}
-            <div className="absolute inset-0 w-full h-full">
-              <div
-                className={cn(
-                  spacing.section.paddingY,
-                  "mt-32 sm:mt-44 md:mt-52 pt-16 sm:pt-20 md:pt-24",
-                )}
-              >
-                <div className="relative flex overflow-x-hidden overflow-y-hidden">
-                  <ProfileTickerRow className="animate-profile-scroll-1 whitespace-nowrap" />
-                  <ProfileTickerRow
-                    className="absolute top-0 animate-profile-scroll-2 whitespace-nowrap"
-                    dimLastItem
+          <div
+            className={cn(FIXED_SIZE_CARD_CLASS, SOFT_CARD_CLASS, "flex flex-col")}
+          >
+            <div
+              ref={lanyardRef}
+              // grows into whatever height the grid row gives the card, so the
+              // badge fills the space instead of leaving a gap under the text
+              className="relative w-full min-h-[300px] sm:min-h-[340px] flex-1"
+            >
+              {shouldRenderLanyard ? (
+                <SceneBoundary name="AboutLanyard" fallback={profilePhoto}>
+                  <Lanyard
+                    frontImage={BADGE_IMAGE_SRC}
+                    cardColor="#f6f7f1"
+                    strapColor="#2c2f2a"
+                    finish="glossy"
+                    size={0.55}
+                    strapLength={0.6}
+                    metal="silver"
+                    breeze={0.4}
                   />
-                </div>
-              </div>
+                </SceneBoundary>
+              ) : (
+                profilePhoto
+              )}
             </div>
 
-            {/* Content Container */}
-            <div className="relative z-10 profile-container">
-              <Image
-                src={PROFILE_IMAGE_SRC}
-                alt="Portrait of Vedant Khare"
-                width={920}
-                height={720}
-                sizes="(max-width: 768px) 100vw, (max-width: 1280px) 45vw, 30vw"
-                className="w-full h-[250px] sm:h-[276px] object-cover"
+            {/* Name ticker */}
+            <div className="relative flex overflow-hidden py-1">
+              <ProfileTickerRow className="animate-profile-scroll-1 whitespace-nowrap" />
+              <ProfileTickerRow
+                className="absolute top-1 animate-profile-scroll-2 whitespace-nowrap"
+                dimLastItem
               />
-              <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-white/6 to-transparent"></div>
-              <div className="relative">
-                <p
-                  className={cn(
-                    "profile-heading font-site-default text-[#2c2f2a]",
-                    spacing.section.marginTop,
-                  )}
-                >
-                  Hi, I'm Vedant Khare
-                </p>
-                <p className="profile-description text-[#5a5f58]">
-                  With experience in web development, I have honed my skills in
-                  both frontend and backend technologies, including HTML, CSS,
-                  JavaScript, React, Next.js, Node.js, and MongoDB. I've
-                  completed over 20 projects, creating dynamic and responsive
-                  web applications tailored to user needs.
-                </p>
-              </div>
+            </div>
+
+            <div className="relative profile-container pt-3">
+              <p className="profile-heading font-site-default text-[#2c2f2a]">
+                Hi, I'm Vedant Khare
+              </p>
+              <p className="profile-description text-[#5a5f58]">
+                With experience in web development, I have honed my skills in
+                both frontend and backend technologies, including HTML, CSS,
+                JavaScript, React, Next.js, Node.js, and MongoDB. I've
+                completed over 20 projects, creating dynamic and responsive web
+                applications tailored to user needs.
+              </p>
             </div>
           </div>
         </AnimatedCard>
