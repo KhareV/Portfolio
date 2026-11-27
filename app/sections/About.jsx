@@ -505,7 +505,6 @@ const About = ({ disableHeavyVisuals = false }) => {
               <ContactComposer
                 email={EMAIL_ADDRESS}
                 copyToClipboard={copyToClipboard}
-                electric={!disableHeavyVisuals}
               />
             </div>
           </div>
