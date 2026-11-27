@@ -18,7 +18,8 @@ import {
 import useDeviceDetection from "../hooks/useDeviceDetection.jsx";
 import SceneBoundary from "../components/SceneBoundary.jsx";
 
-const Globe = dynamic(() => import("../components/GlobeView.jsx"), {
+// Holographic profile card (React Bits HoloCard): client-only, loaded when the card nears view.
+const HoloCard = dynamic(() => import("../components/HoloCard.jsx"), {
   ssr: false,
 });
 
@@ -40,70 +41,13 @@ const SLIDE_IN_VARIANTS = {
   },
 };
 
-const GLOBE_LOCATIONS = [
-  { lat: 55.7558, lng: 37.6173, size: 8, color: "#c17a57", isChennai: false },
-  {
-    lat: 45.4215,
-    lng: -75.6972,
-    size: 8,
-    color: "#c17a57",
-    isChennai: false,
-  },
-  {
-    lat: 39.9042,
-    lng: 116.4074,
-    size: 8,
-    color: "#c17a57",
-    isChennai: false,
-  },
-  {
-    lat: 38.8977,
-    lng: -77.0365,
-    size: 8,
-    color: "#c17a57",
-    isChennai: false,
-  },
-  {
-    lat: -15.7975,
-    lng: -47.8919,
-    size: 8,
-    color: "#c17a57",
-    isChennai: false,
-  },
-  {
-    lat: -35.2809,
-    lng: 149.13,
-    size: 8,
-    color: "#c17a57",
-    isChennai: false,
-  },
-  { lat: 28.6139, lng: 77.209, size: 8, color: "#c17a57", isChennai: false },
-  {
-    lat: -34.6037,
-    lng: -58.3816,
-    size: 8,
-    color: "#c17a57",
-    isChennai: false,
-  },
-  { lat: 51.1694, lng: 71.4491, size: 8, color: "#c17a57", isChennai: false },
-  { lat: 36.7538, lng: 3.0588, size: 8, color: "#c17a57", isChennai: false },
-  {
-    lat: 13.0827,
-    lng: 80.2707,
-    size: 10,
-    text: "Chennai, India",
-    color: "#5a4a3d",
-    isChennai: true,
-  },
-];
+const HOLO_CARD_IMAGE_SRC = "/newimages/vedant-holo.webp";
+const HOLO_CARD_ALT = "Holographic trading card of Vedant Khare coding on a laptop";
 
 const PROFILE_NAME_ITEMS = Array.from(
   { length: PROFILE_MARQUEE_COUNT },
   (_, index) => index,
 );
-
-const MARKER_PATH =
-  "M12 0C7.802 0 4 3.403 4 7.602C4 11.8 7.469 16.812 12 24C16.531 16.812 20 11.8 20 7.602C20 3.403 16.199 0 12 0ZM12 11C10.343 11 9 9.657 9 8C9 6.343 10.343 5 12 5C13.657 5 15 6.343 15 8C15 9.657 13.657 11 12 11Z";
 
 const fallbackCopyToClipboard = (text) => {
   if (typeof document === "undefined") {
@@ -139,41 +83,6 @@ const copyToClipboard = async (text) => {
   if (!fallbackCopyToClipboard(text)) {
     throw new Error("Clipboard API unavailable");
   }
-};
-
-const createGlobeMarkerElement = (location) => {
-  const root = document.createElement("div");
-  root.style.transform = "translate(-50%, -50%)";
-  root.style.display = "flex";
-  root.style.flexDirection = "column";
-  root.style.alignItems = "center";
-  root.style.position = "relative";
-
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("height", String(location.size * 2));
-  svg.setAttribute("width", String(location.size * 2));
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", location.color);
-  svg.style.transform = "translateY(50%)";
-
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", MARKER_PATH);
-  svg.appendChild(path);
-  root.appendChild(svg);
-
-  if (location.isChennai && location.text) {
-    const label = document.createElement("div");
-    label.textContent = location.text;
-    label.style.color = location.color;
-    label.style.fontSize = `${location.size * 0.8}px`;
-    label.style.marginTop = `${location.size * 0.3}px`;
-    label.style.textShadow = "2px 2px 3px rgba(0,0,0,0.9)";
-    label.style.whiteSpace = "nowrap";
-    label.style.pointerEvents = "none";
-    root.appendChild(label);
-  }
-
-  return root;
 };
 
 const AnimatedCard = ({ className, delay, children }) => (
@@ -213,14 +122,19 @@ const ProfileTickerRow = memo(function ProfileTickerRow({
   );
 });
 
-const globeStaticCard = (
-  <div className="relative h-full w-full overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_20%_30%,#123_0%,#0f172a_45%,#020617_100%)]">
-    <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_64%,rgba(16,185,129,0.22),transparent_48%),radial-gradient(circle_at_40%_35%,rgba(56,189,248,0.16),transparent_42%)]" />
-    <div className="relative z-10 grid h-full place-items-center text-center px-6">
-      <p className="text-sm sm:text-base text-slate-100/90 leading-relaxed">
-        Global collaboration enabled across multiple time zones.
-      </p>
-    </div>
+// Plain card shown before the holo card mounts, when heavy visuals are off, or if it fails.
+const holoCardStatic = (width) => (
+  <div
+    className="relative overflow-hidden rounded-[14px] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+    style={{ width, aspectRatio: "515 / 720" }}
+  >
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img
+      src={HOLO_CARD_IMAGE_SRC}
+      alt={HOLO_CARD_ALT}
+      className="absolute inset-0 h-full w-full object-cover"
+      draggable={false}
+    />
   </div>
 );
 
@@ -228,12 +142,13 @@ const About = ({ disableHeavyVisuals = false }) => {
   const { isMobile } = useDeviceDetection();
   const [hasCopied, setHasCopied] = useState(false);
   const copyResetTimeoutRef = useRef(null);
-  const globeCardRef = useRef(null);
-  const isGlobeInView = useInView(globeCardRef, {
-    amount: 0.2,
+  const holoCardRef = useRef(null);
+  const isHoloCardNear = useInView(holoCardRef, {
+    once: true,
     margin: "260px 0px",
   });
-  const shouldRenderInteractiveGlobe = !disableHeavyVisuals && isGlobeInView;
+  const shouldRenderHoloCard = !disableHeavyVisuals && isHoloCardNear;
+  const holoCardWidth = isMobile ? 158 : 214;
 
   useEffect(() => {
     return () => {
@@ -386,7 +301,7 @@ const About = ({ disableHeavyVisuals = false }) => {
           </div>
         </AnimatedCard>
 
-        {/* Third Grid Item - Globe */}
+        {/* Third Grid Item - Holo card (was the globe) */}
         <AnimatedCard
           className="col-span-1 md:col-span-1 xl:row-span-4"
           delay={0.9}
@@ -401,29 +316,23 @@ const About = ({ disableHeavyVisuals = false }) => {
           >
             <div className="absolute inset-0 bg-gradient-to-br  duration-300" />
             <div
-              ref={globeCardRef}
+              ref={holoCardRef}
               className="rounded-3xl w-full h-[240px] sm:h-[326px] flex justify-center items-center bg-black
             "
             >
-              {!shouldRenderInteractiveGlobe ? (
-                globeStaticCard
+              {!shouldRenderHoloCard ? (
+                holoCardStatic(holoCardWidth)
               ) : (
-                <SceneBoundary name="AboutGlobe" fallback={globeStaticCard}>
-                <Globe
-                  height={isMobile ? 200 : 326}
-                  width={isMobile ? 200 : 326}
-                  backgroundColor="rgba(246, 247, 241, 0)"
-                  backgroundImageOpacity={0.95}
-                  showAtmosphere={!isMobile}
-                  showGraticules={!isMobile}
-                  cameraPosition={{ x: 1.5, y: 0, z: 0 }}
-                  cameraRotation={{ x: 0, y: -Math.PI / 2, z: 0 }}
-                  autoRotate={false}
-                  pointOfView={{ lat: 20, lng: 78, altitude: 0.6 }}
-                  htmlElementsData={GLOBE_LOCATIONS}
-                  htmlElement={createGlobeMarkerElement}
-                  htmlAltitude={0.1}
-                />
+                <SceneBoundary
+                  name="AboutHoloCard"
+                  fallback={holoCardStatic(holoCardWidth)}
+                >
+                  <HoloCard
+                    image={HOLO_CARD_IMAGE_SRC}
+                    alt={HOLO_CARD_ALT}
+                    preset="bursts"
+                    width={holoCardWidth}
+                  />
                 </SceneBoundary>
               )}
             </div>
