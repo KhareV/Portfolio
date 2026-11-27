@@ -242,31 +242,51 @@ const About = ({ disableHeavyVisuals = false }) => {
               className="relative w-full min-h-[300px] sm:min-h-[340px] flex-1"
             >
               {shouldRenderLanyard ? (
-                <SceneBoundary name="AboutLanyard" fallback={profilePhoto}>
-                  <Lanyard
-                    frontImage={BADGE_IMAGE_SRC}
-                    cardColor="#f6f7f1"
-                    strapColor="#2c2f2a"
-                    finish="glossy"
-                    size={0.55}
-                    strapLength={0.6}
-                    metal="silver"
-                    breeze={0.4}
-                  />
-                </SceneBoundary>
+                <>
+                  {/* Name ticker runs behind the hanging badge (the 3D canvas is
+                      transparent around the card and strap) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-[55%] z-0 -translate-y-1/2"
+                  >
+                    <div className="relative flex overflow-hidden">
+                      <ProfileTickerRow className="animate-profile-scroll-1 whitespace-nowrap" />
+                      <ProfileTickerRow
+                        className="absolute top-0 animate-profile-scroll-2 whitespace-nowrap"
+                        dimLastItem
+                      />
+                    </div>
+                  </div>
+                  <div className="absolute inset-0 z-10">
+                    <SceneBoundary name="AboutLanyard" fallback={profilePhoto}>
+                      <Lanyard
+                        frontImage={BADGE_IMAGE_SRC}
+                        cardColor="#f6f7f1"
+                        strapColor="#2c2f2a"
+                        finish="glossy"
+                        size={0.55}
+                        strapLength={0.5}
+                        metal="silver"
+                        breeze={0.4}
+                      />
+                    </SceneBoundary>
+                  </div>
+                </>
               ) : (
                 profilePhoto
               )}
             </div>
 
-            {/* Name ticker */}
-            <div className="relative flex overflow-hidden py-1">
-              <ProfileTickerRow className="animate-profile-scroll-1 whitespace-nowrap" />
-              <ProfileTickerRow
-                className="absolute top-1 animate-profile-scroll-2 whitespace-nowrap"
-                dimLastItem
-              />
-            </div>
+            {/* Without the 3D badge (phones, reduced motion) the ticker stays under the photo */}
+            {!shouldRenderLanyard ? (
+              <div className="relative flex overflow-hidden py-1">
+                <ProfileTickerRow className="animate-profile-scroll-1 whitespace-nowrap" />
+                <ProfileTickerRow
+                  className="absolute top-1 animate-profile-scroll-2 whitespace-nowrap"
+                  dimLastItem
+                />
+              </div>
+            ) : null}
 
             <div className="relative profile-container pt-3">
               <p className="profile-heading font-site-default text-[#2c2f2a]">
