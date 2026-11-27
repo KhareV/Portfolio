@@ -37,9 +37,11 @@ const NavLink = forwardRef(function NavLink({ href, children, ...props }, ref) {
   );
 });
 
-// The site's "VK" monogram, as before.
+// The site's "VK" monogram, as before. The script glyphs are wider than PillNav's
+// logo slot, so the text is centred on the bubble itself rather than left-aligned
+// in the slot (it overflowed the bubble's right edge).
 const VK_MARK = (
-  <span className="font-hero-script text-[0.8rem] leading-none tracking-wider text-white">
+  <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-[56%] -translate-y-1/2 whitespace-nowrap font-hero-script text-[0.8rem] leading-none text-white">
     VK
   </span>
 );
