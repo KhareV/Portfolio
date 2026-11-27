@@ -25,8 +25,11 @@ const GLOW_SRC = "/newimages/vice-city-glow.svg";
 const ART_ASPECT = 520 / 264;
 // Size and placement in em of the heading font: the lettering sits on the line's
 // baseline, and the "y" descender and underline swash hang below it, as in the logo.
-const ART_HEIGHT_EM = 2.4;
-const ART_BASELINE_FROM_TOP = 0.55; // letters' baseline at 55 % of the artwork height
+const ART_HEIGHT_EM = 2.8;
+const ART_BASELINE_FROM_TOP = 0.58; // baseline of "ice" at 58 % of the artwork height
+// The underline swash runs past the last letter for the right 19 % of the artwork; it
+// overhangs as a flourish so the line is centred on the lettering itself.
+const ART_SWASH_OVERHANG = 0.19;
 // The artwork fills this fraction of the neon canvas; the rest is room for the glow.
 const NEON_SCALE = 0.6;
 
@@ -61,6 +64,7 @@ export default function HeroNeonWord({ show, neon }) {
         height: `${ART_HEIGHT_EM}em`,
         width: `${ART_HEIGHT_EM * ART_ASPECT}em`,
         verticalAlign: `-${ART_HEIGHT_EM * (1 - ART_BASELINE_FROM_TOP)}em`,
+        marginRight: `-${ART_HEIGHT_EM * ART_ASPECT * ART_SWASH_OVERHANG}em`,
       }}
     >
       {!useNeon ? (
