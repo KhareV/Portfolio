@@ -41,8 +41,8 @@ const SLIDE_IN_VARIANTS = {
   },
 };
 
-const HOLO_CARD_IMAGE_SRC = "/newimages/vedant-holo.webp";
-const HOLO_CARD_ALT = "Holographic trading card of Vedant Khare coding on a laptop";
+const HOLO_CARD_IMAGE_SRC = "/newimages/giratina-holo.webp";
+const HOLO_CARD_ALT = "Holographic Japanese Giratina V Pokémon card";
 
 const PROFILE_NAME_ITEMS = Array.from(
   { length: PROFILE_MARQUEE_COUNT },
@@ -126,7 +126,7 @@ const ProfileTickerRow = memo(function ProfileTickerRow({
 const holoCardStatic = (width) => (
   <div
     className="relative overflow-hidden rounded-[14px] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
-    style={{ width, aspectRatio: "515 / 720" }}
+    style={{ width, aspectRatio: "731 / 1024" }}
   >
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img
