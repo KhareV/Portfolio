@@ -1,81 +1,108 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, Send } from "lucide-react";
-import ElectricBorder from "./ElectricBorder.jsx";
-import useIsClient from "../hooks/useIsClient";
+import { Copy01Icon } from "@hugeicons/core-free-icons";
+import PromptBar from "./PromptBar.jsx";
 
-// Topics a visitor can pick; each fills the blank in the pre-written note.
+// Topics a visitor can pick; each swaps in a ready-written note.
 const TOPICS = [
-  { id: "role", label: "A role", line: "an engineering role on my team" },
-  { id: "project", label: "A project", line: "a project I'm building" },
-  { id: "hackathon", label: "A hackathon", line: "teaming up for a hackathon" },
-  { id: "hello", label: "Just hi", line: "nothing in particular, just saying hi" },
+  { id: "role", label: "A role", line: "an engineering role on my team", subject: "Opportunity for you" },
+  { id: "project", label: "A project", line: "a project I'm building", subject: "Project idea" },
+  { id: "hackathon", label: "A hackathon", line: "teaming up for a hackathon", subject: "Hackathon team-up" },
+  { id: "hello", label: "Just hi", line: "nothing in particular, just saying hi", subject: "Hello from your portfolio" },
 ];
 
-const SUBJECTS = {
-  role: "Opportunity for you",
-  project: "Project idea",
-  hackathon: "Hackathon team-up",
-  hello: "Hello from your portfolio",
-};
+const noteFor = (topic) =>
+  `Hi Vedant, I came across your portfolio and would love to talk about ${topic.line}.`;
 
-const RESET_MS = 3600;
+// "/" quick notes: typed or picked, then expanded into a sentence when sent.
+const COMMANDS = TOPICS.map((topic) => ({
+  key: topic.id,
+  name: `/${topic.id}`,
+  description: topic.line,
+}));
 
-const composeBody = (topic) =>
-  `Hi Vedant,\n\nI came across your portfolio and would love to talk about ${topic.line}.\n\nBest,\n`;
+// The model picker becomes the delivery picker.
+const DELIVERY = [
+  { key: "mail", name: "Send by email", tag: "Mail app" },
+  { key: "copy", name: "Copy message", tag: "Clipboard" },
+];
+
+const SENDING_MS = 650;
+const STATUS_MS = 4200;
+
+const expandCommands = (text) =>
+  TOPICS.reduce(
+    (body, topic) =>
+      body.replace(new RegExp(`(^|\\s)/${topic.id}\\b`, "g"), (match, lead) => `${lead}I'd love to talk about ${topic.line}.`),
+    text,
+  );
 
 /**
- * A ready-to-send note inside an electric border. Pick a topic, then "Send" opens
- * the visitor's mail app with the note filled in (and copies it as a fallback);
- * "Copy email" copies the address. The click itself sends a jolt around the border.
+ * A chat-style bar that opens with a ready-written note to Vedant. Topic chips
+ * swap the note, "/" offers quick notes, "+" copies the email address, and the
+ * picker chooses how it goes out: the visitor's mail app (subject and body filled
+ * in, note also copied as a fallback) or straight to the clipboard.
  */
-export default function ContactComposer({ email, copyToClipboard, electric }) {
-  const isClient = useIsClient();
+export default function ContactComposer({ email, copyToClipboard }) {
   const [topicId, setTopicId] = useState(TOPICS[0].id);
-  const [status, setStatus] = useState(null); // "sent" | "copied" | null
-  const resetRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const timers = useRef([]);
   const topic = TOPICS.find((item) => item.id === topicId) ?? TOPICS[0];
-  const body = composeBody(topic);
 
-  useEffect(() => () => window.clearTimeout(resetRef.current), []);
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
-  const flash = useCallback((next) => {
-    setStatus(next);
-    window.clearTimeout(resetRef.current);
-    resetRef.current = window.setTimeout(() => setStatus(null), RESET_MS);
+  const later = useCallback((fn, ms) => {
+    timers.current.push(window.setTimeout(fn, ms));
   }, []);
 
-  const handleSend = useCallback(async () => {
-    try {
-      await copyToClipboard(body);
-    } catch {
-      // the mail app still opens; copying is only a fallback
-    }
-    const href = `mailto:${email}?subject=${encodeURIComponent(
-      SUBJECTS[topic.id],
-    )}&body=${encodeURIComponent(body)}`;
-    window.location.href = href;
-    flash("sent");
-  }, [body, copyToClipboard, email, flash, topic.id]);
+  const announce = useCallback(
+    (message) => {
+      setStatus(message);
+      later(() => setStatus(""), STATUS_MS);
+    },
+    [later],
+  );
+
+  const handleSend = useCallback(
+    async (text, { model }) => {
+      const body = `${expandCommands(text)}\n\n`;
+      setBusy(true);
+      try {
+        await copyToClipboard(body);
+      } catch {
+        // copying is a convenience; the mail app path still works
+      }
+      later(() => {
+        setBusy(false);
+        if (model?.key === "copy") {
+          announce(`Note copied. Paste it into an email to ${email}.`);
+          return;
+        }
+        window.location.href = `mailto:${email}?subject=${encodeURIComponent(
+          topic.subject,
+        )}&body=${encodeURIComponent(body)}`;
+        announce("Opening your mail app… the note is on your clipboard too.");
+      }, SENDING_MS);
+    },
+    [announce, copyToClipboard, email, later, topic.subject],
+  );
 
   const handleCopyEmail = useCallback(async () => {
     try {
       await copyToClipboard(email);
-      flash("copied");
+      announce(`${email} copied to your clipboard.`);
     } catch (error) {
       console.error("Copy failed", error);
     }
-  }, [copyToClipboard, email, flash]);
+    return undefined; // no attachment chip
+  }, [announce, copyToClipboard, email]);
 
-  const card = (
-    <div className="relative rounded-[20px] border border-[#cfd8c4] bg-[#fbfcf8] p-4 sm:p-5">
-      <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-[#7b8476]">
-        A note, ready to send
-      </p>
-
+  return (
+    <div className="space-y-3">
       <div
-        className="mt-3 flex flex-wrap gap-2"
+        className="flex flex-wrap justify-center gap-2"
         role="radiogroup"
         aria-label="What would you like to talk about?"
       >
@@ -90,8 +117,8 @@ export default function ContactComposer({ email, copyToClipboard, electric }) {
               onClick={() => setTopicId(item.id)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                 selected
-                  ? "border-green-600 bg-green-600 text-white"
-                  : "border-[#cfd8c4] bg-white text-[#4f574c] hover:border-green-500/60"
+                  ? "border-[#1f2420] bg-[#1f2420] text-[#f3f5ef]"
+                  : "border-[#cfd8c4] bg-white text-[#4f574c] hover:border-[#1f2420]/40"
               }`}
             >
               {item.label}
@@ -100,66 +127,40 @@ export default function ContactComposer({ email, copyToClipboard, electric }) {
         })}
       </div>
 
-      <p className="mt-4 whitespace-pre-line rounded-xl bg-[#f0f3ea] px-4 py-3 font-mono text-[0.82rem] leading-relaxed text-[#2f362d]">
-        {"Hi Vedant,\n\nI came across your portfolio and would love to talk about "}
-        <span className="rounded bg-green-100 px-1 text-green-800">{topic.line}</span>
-        {".\n\nBest,"}
-        <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[#2f362d]" />
-      </p>
+      {/* Remounts per topic so the field starts with that topic's note. */}
+      <PromptBar
+        key={topicId}
+        defaultDraft={noteFor(topic)}
+        placeholder="Write Vedant a note… (type / for quick notes)"
+        sources={[
+          {
+            key: "email",
+            name: "Copy my email",
+            description: email,
+            icon: Copy01Icon,
+            attach: true,
+          },
+        ]}
+        commands={COMMANDS}
+        models={DELIVERY}
+        efforts={[]}
+        busy={busy}
+        onSend={handleSend}
+        onStop={() => setBusy(false)}
+        onAttach={handleCopyEmail}
+        background="#1f2420"
+        color="#f3f5ef"
+        menuBackground="#2a302b"
+        sparkColor="#86efac"
+        width={640}
+        radius={18}
+        maxRows={6}
+        className="mx-auto"
+      />
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSend}
-          className="inline-flex items-center gap-2 rounded-full bg-[#1f2a1f] px-4 py-2 text-sm font-medium text-white transition-transform hover:scale-[1.03] active:scale-95"
-        >
-          <Send className="h-4 w-4" aria-hidden="true" />
-          Send
-        </button>
-        <button
-          type="button"
-          onClick={handleCopyEmail}
-          className="inline-flex items-center gap-2 rounded-full border border-[#cfd8c4] bg-white px-4 py-2 text-sm font-medium text-[#3f473c] transition-colors hover:border-green-500/60"
-          aria-label={`Copy email address ${email}`}
-        >
-          {status === "copied" ? (
-            <Check className="h-4 w-4 text-green-600" aria-hidden="true" />
-          ) : (
-            <Copy className="h-4 w-4" aria-hidden="true" />
-          )}
-          {status === "copied" ? "Copied!" : "Copy email"}
-        </button>
-      </div>
-
-      <p className="mt-3 min-h-[1.25rem] text-xs text-green-700" aria-live="polite">
-        {status === "sent"
-          ? "Opening your mail app… the note is on your clipboard too."
-          : status === "copied"
-            ? `${email} copied to your clipboard.`
-            : ""}
+      <p className="min-h-[1.25rem] text-center text-xs text-green-700" aria-live="polite">
+        {status}
       </p>
     </div>
-  );
-
-  // The WebGL border only after hydration and when heavy visuals are allowed.
-  if (!electric || !isClient) return card;
-
-  return (
-    <ElectricBorder
-      color="#22c55e"
-      glowColor="#86efac"
-      theme="light"
-      speed={0.9}
-      chaos={0.45}
-      spread={0.5}
-      strands={3}
-      thickness={1.4}
-      glow={0.7}
-      intensity={0.85}
-      arcs={0.8}
-      borderRadius={20}
-    >
-      {card}
-    </ElectricBorder>
   );
 }
