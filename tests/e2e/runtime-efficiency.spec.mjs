@@ -25,7 +25,7 @@ test("no WebGL draws while every canvas is offscreen (at hero, after all stages)
   expect(await drawsDuring(page, 2000)).toBe(0);
 });
 
-test("About globe in/out cycling does not grow WebGL contexts or evict the project scene", async ({ page }) => {
+test("About holo card in/out cycling does not grow WebGL contexts or evict the project scene", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
   await dismissConsentIfShown(page, 4000);
@@ -42,9 +42,9 @@ test("About globe in/out cycling does not grow WebGL contexts or evict the proje
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);
   }
-  // The globe still remounts on every entry (its animate-in is part of the
-  // design) but each unmount must release its context: live contexts stay
-  // bounded and Chrome never has to evict one.
+  // The holo card mounts once near view and keeps its single context (it stops
+  // drawing offscreen): live contexts stay bounded and Chrome never has to evict one.
+  await expect(page.locator("#about .holo-card[data-ready]")).toHaveCount(1);
   const after = await liveContexts();
   expect(after - baseline).toBeLessThanOrEqual(1);
   expect(warnings).toEqual([]);
