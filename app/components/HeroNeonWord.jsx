@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import SceneBoundary from "./SceneBoundary.jsx";
+import useIsClient from "../hooks/useIsClient";
 
 const NeonLogo = dynamic(() => import("./NeonLogo.jsx"), { ssr: false });
 
@@ -43,7 +44,10 @@ const supportsWebGL2 = () =>
  * motion) or no WebGL2 it fades in as a pink-to-blue glow instead.
  */
 export default function HeroNeonWord({ show, neon }) {
-  const useNeon = neon && supportsWebGL2();
+  // WebGL2 support is only known in the browser: decide after hydration so the
+  // server HTML and the first client render match (no React #418).
+  const isClient = useIsClient();
+  const useNeon = neon && isClient && supportsWebGL2();
   const overflow = (100 / NEON_SCALE - 100) / 2;
 
   const glowArt = (
