@@ -1,10 +1,10 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useRef } from "react";
 import Image from "next/image";
 import { motion, useInView } from "framer-motion";
 import dynamic from "next/dynamic";
-import { Mail, Copy, Check, Code2, Globe2, Heart } from "lucide-react";
+import { Mail, Code2, Globe2, Heart } from "lucide-react";
 import Button from "../components/Button.jsx";
 import Sunflower from "../components/Sunflower.jsx";
 import TechMarquee from "../components/TechMarquee.jsx";
@@ -17,6 +17,12 @@ import {
 } from "../styles/spacing.jsx";
 import useDeviceDetection from "../hooks/useDeviceDetection.jsx";
 import SceneBoundary from "../components/SceneBoundary.jsx";
+import ContactComposer from "../components/ContactComposer.jsx";
+
+// Dithered picture that reveals in colour under the cursor (React Bits DitherVeil, ogl).
+const DitherVeil = dynamic(() => import("../components/DitherVeil.jsx"), {
+  ssr: false,
+});
 
 // Hanging ID badge (React Bits Lanyard, three.js): client-only, loaded when the card nears view.
 const Lanyard = dynamic(() => import("../components/Lanyard.jsx"), {
@@ -32,8 +38,9 @@ const EMAIL_ADDRESS = "kharevedant05@gmail.com";
 const PROFILE_NAME = "Vedant Khare";
 const PROFILE_IMAGE_SRC = "/newimages/vedant-profile.jpg";
 const BADGE_IMAGE_SRC = "/newimages/vedant-badge.webp";
+// Original illustration (desert at dusk, two moons, a lone wanderer); swap freely.
+const CONTACT_SCENE_SRC = "/newimages/desert-dusk.webp";
 const PROFILE_MARQUEE_COUNT = 7;
-const COPY_RESET_DELAY_MS = 4000;
 const SOFT_CARD_CLASS =
   "relative overflow-hidden rounded-[30px] border border-[#d4d7cf] bg-[#f6f7f1] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_10px_28px_rgba(121,126,112,0.12)]";
 const FIXED_SIZE_CARD_CLASS = "w-full h-full";
@@ -128,6 +135,17 @@ const ProfileTickerRow = memo(function ProfileTickerRow({
   );
 });
 
+// The contact scene as a plain image (phones, reduced motion, or a failed WebGL scene).
+const contactScenePhoto = (
+  <Image
+    src={CONTACT_SCENE_SRC}
+    alt="Illustration of a desert at dusk under two moons"
+    fill
+    sizes="(max-width: 768px) 100vw, (max-width: 1280px) 45vw, 30vw"
+    className="object-cover"
+  />
+);
+
 // Profile photo shown in the badge area before the lanyard mounts, when heavy
 // visuals are off (phones, reduced motion), or if the 3D scene fails.
 const profilePhoto = (
@@ -158,14 +176,18 @@ const holoCardStatic = (width) => (
 
 const About = ({ disableHeavyVisuals = false }) => {
   const { isMobile } = useDeviceDetection();
-  const [hasCopied, setHasCopied] = useState(false);
-  const copyResetTimeoutRef = useRef(null);
   const lanyardRef = useRef(null);
   const isLanyardNear = useInView(lanyardRef, {
     once: true,
     margin: "260px 0px",
   });
   const shouldRenderLanyard = !disableHeavyVisuals && isLanyardNear;
+  const contactSceneRef = useRef(null);
+  const isContactSceneNear = useInView(contactSceneRef, {
+    once: true,
+    margin: "260px 0px",
+  });
+  const shouldRenderDither = !disableHeavyVisuals && isContactSceneNear;
   const holoCardRef = useRef(null);
   const isHoloCardNear = useInView(holoCardRef, {
     once: true,
@@ -173,31 +195,6 @@ const About = ({ disableHeavyVisuals = false }) => {
   });
   const shouldRenderHoloCard = !disableHeavyVisuals && isHoloCardNear;
   const holoCardWidth = isMobile ? 158 : 214;
-
-  useEffect(() => {
-    return () => {
-      if (copyResetTimeoutRef.current !== null) {
-        window.clearTimeout(copyResetTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopy = useCallback(async () => {
-    try {
-      await copyToClipboard(EMAIL_ADDRESS);
-      setHasCopied(true);
-
-      if (copyResetTimeoutRef.current !== null) {
-        window.clearTimeout(copyResetTimeoutRef.current);
-      }
-
-      copyResetTimeoutRef.current = window.setTimeout(() => {
-        setHasCopied(false);
-      }, COPY_RESET_DELAY_MS);
-    } catch (error) {
-      console.error("Copy failed", error);
-    }
-  }, []);
 
   return (
     <section
@@ -470,64 +467,46 @@ const About = ({ disableHeavyVisuals = false }) => {
             )}
           >
             <div className="absolute inset-0 bg-gradient-to-br from-[#e9f4ea]/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <Image
-              src="/newimages/rooftop.png"
-              alt="Rooftop city view"
-              width={960}
-              height={640}
-              sizes="(max-width: 768px) 100vw, (max-width: 1280px) 45vw, 30vw"
-              className="w-full h-[220px] sm:h-[250px] md:h-[276px] object-cover object-center opacity-90 transition-all duration-300"
-            />
+            <div
+              ref={contactSceneRef}
+              className="relative w-full h-[220px] sm:h-[250px] md:h-[276px] bg-[#1a0e14]"
+            >
+              {shouldRenderDither ? (
+                <SceneBoundary name="AboutDitherVeil" fallback={contactScenePhoto}>
+                  <DitherVeil
+                    src={CONTACT_SCENE_SRC}
+                    fit="cover"
+                    pattern="floyd"
+                    pixelSize={2}
+                    inkColor="#1a0e14"
+                    paperColor="#f6e6c8"
+                    contrast={1.1}
+                    brightness={0.14}
+                    revealRadius={110}
+                    softness={0.6}
+                    linger={1.2}
+                    rim={0.25}
+                    rimColor="#f2a65a"
+                    wander
+                    clickBurst
+                  />
+                </SceneBoundary>
+              ) : (
+                contactScenePhoto
+              )}
+            </div>
             <div className={cn("space-y-4 relative p-6")}>
-              <div className="flex items-center justify-center gap-2 mb-4">
+              <div className="flex items-center justify-center gap-2">
                 <Mail className="w-5 h-5 text-green-500" />
                 <p className="text-center font-semibold text-[#2c2f2a]">
                   Contact me
                 </p>
               </div>
-              <motion.button
-                type="button"
-                className={cn(
-                  "copy-container cursor-pointer flex items-center justify-center gap-3 p-4 bg-[#f0f3ea] rounded-xl border border-[#cfd8c4] hover:border-green-500/40",
-                  transitions.default,
-                )}
-                onClick={handleCopy}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                aria-label="Copy email address to clipboard"
-              >
-                <motion.div
-                  animate={hasCopied ? { scale: [1, 1.2, 1] } : {}}
-                  transition={{ duration: 0.3 }}
-                >
-                  {hasCopied ? (
-                    <Check className="w-5 h-5 text-green-500" />
-                  ) : (
-                    <Copy className="w-5 h-5 text-[#6e746a] group-hover:text-green-500 transition-colors" />
-                  )}
-                </motion.div>
-                <p
-                  className={cn(
-                    "text-sm md:text-base lg:text-lg font-medium hover:scale-105",
-                    transitions.default,
-                    hasCopied
-                      ? "text-green-600"
-                      : "text-[#5d645a] group-hover:text-[#2f3d2f]",
-                  )}
-                >
-                  {EMAIL_ADDRESS}
-                </p>
-              </motion.button>
-              {hasCopied && (
-                <motion.p
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="text-center text-green-600 text-sm"
-                  aria-live="polite"
-                >
-                  Email copied to clipboard!
-                </motion.p>
-              )}
+              <ContactComposer
+                email={EMAIL_ADDRESS}
+                copyToClipboard={copyToClipboard}
+                electric={!disableHeavyVisuals}
+              />
             </div>
           </div>
         </AnimatedCard>
