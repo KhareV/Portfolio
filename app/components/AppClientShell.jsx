@@ -10,6 +10,8 @@ import SceneBoundary from "./SceneBoundary";
 import Navbar from "../sections/Navbar";
 import Hero from "../sections/Hero";
 import TimeBands from "./TimeBands";
+import ExperienceBridge from "./pokeball/ExperienceBridge";
+import PaperCrumple from "./paper/PaperCrumple";
 import { LoadingProvider, useLoadingContext } from "../contexts/LoadingContext";
 import useDeviceDetection from "../hooks/useDeviceDetection";
 import usePreloadResources from "../hooks/usePreloadResources";
@@ -32,6 +34,7 @@ const Contact = lazy(loadContact);
 const Footer = lazy(loadFooter);
 const WorkExperience = lazy(loadWorkExperience);
 const Github = lazy(loadGithub);
+const TicketPass = lazy(() => import("./ticket/TicketPass"));
 
 const loadLogoAnimation = () => import("./LogoAnimation");
 const loadEarthCanvas = () => import("./Earth");
@@ -85,12 +88,12 @@ const CriticalSections = React.memo(function CriticalSections() {
       <SceneBoundary fallback={null}>
         <Navbar />
       </SceneBoundary>
-      <SceneBoundary fallback={null}>
-        <Hero />
-      </SceneBoundary>
-      <SceneBoundary fallback={null}>
-        <TimeBands className="-mt-px" />
-      </SceneBoundary>
+      <div className="paper-home-sequence">
+        <SceneBoundary fallback={null}>
+          <Hero />
+        </SceneBoundary>
+        <PaperCrumple />
+      </div>
     </>
   );
 });
@@ -430,7 +433,7 @@ const AppContent = () => {
         />
       )}
 
-      <main className="relative z-10 overflow-x-hidden">
+      <main className="relative z-10 overflow-x-clip">
         <div className="bg-[#FEFFFC]">
           {shouldRenderPointer && (
             <Guarded>
@@ -442,10 +445,10 @@ const AppContent = () => {
           {shouldRenderStageOne && (
             <>
               <Guarded>
-                <About disableHeavyVisuals={disableHeavyVisuals} />
-              </Guarded>
-              <Guarded>
-                <Github />
+                <TicketPass
+                  about={<Guarded><About disableHeavyVisuals={disableHeavyVisuals} /></Guarded>}
+                  github={<Guarded><Github /></Guarded>}
+                />
               </Guarded>
               <Guarded>
                 <LogoAnimation isLoading={!isFullyLoaded} />
@@ -463,18 +466,15 @@ const AppContent = () => {
               <Guarded>
                 <Projects disableHeavyVisuals={disableHeavyVisuals} />
               </Guarded>
-              <Guarded>
-                <Contact />
-              </Guarded>
+              <ExperienceBridge
+                contact={<Guarded><Contact /></Guarded>}
+                experience={shouldRenderStageThree && <Guarded><WorkExperience disableHeavyVisuals={disableHeavyVisuals} /></Guarded>}
+              />
             </>
           )}
 
           {shouldRenderStageThree && (
             <>
-              <Guarded>
-                <WorkExperience disableHeavyVisuals={disableHeavyVisuals} />
-              </Guarded>
-
               {shouldRenderEarthCanvas && (
                 <Guarded>
                   <div className="relative mx-4 my-10 rounded-[2rem] border border-white/15 bg-black p-4 md:p-6 shadow-[0_24px_60px_rgba(2,6,23,0.45)] overflow-hidden">

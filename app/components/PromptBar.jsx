@@ -1,8 +1,10 @@
 'use client';
 
 // PromptBar from React Bits (https://reactbits.dev), JavaScript + CSS variant.
-// One local addition: `defaultDraft` (the text the field starts with), so the contact
-// card can open with a ready-written note. Everything else is as published.
+// Local additions: `defaultDraft` (the text the field starts with) and
+// `effortTitle` / `effortEnds` / `effortHint` (labels of the effort popover, which
+// were hard-coded), so the contact card can open with a ready-written note and reuse
+// the slider. Everything else is as published.
 /* eslint-disable react-hooks/refs, react-hooks/preserve-manual-memoization */
 
 import { isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -130,6 +132,9 @@ export default function PromptBar({
   defaultModel = '',
   efforts = DEFAULT_EFFORTS,
   defaultEffort = '',
+  effortTitle = 'Effort',
+  effortEnds = ['Faster', 'Smarter'],
+  effortHint = 'Higher effort thinks longer before answering',
   onEffortChange,
   busy = false,
   onSend,
@@ -494,28 +499,28 @@ export default function PromptBar({
           className="prompt-bar__menu"
           role={open === 'effort' ? 'dialog' : 'listbox'}
           aria-label={
-            open === 'at' ? 'Sources' : open === 'slash' ? 'Commands' : open === 'model' ? 'Models' : 'Effort'
+            open === 'at' ? 'Sources' : open === 'slash' ? 'Commands' : open === 'model' ? 'Models' : effortTitle
           }
           data-kind={open}
         >
           {open === 'effort' ? (
             <>
               <div className="prompt-bar__effort-head">
-                <span className="prompt-bar__effort-title">Effort</span>
+                <span className="prompt-bar__effort-title">{effortTitle}</span>
                 <span className="prompt-bar__effort-level">{level}</span>
-                <span className="prompt-bar__effort-help" title="Higher effort thinks longer before answering">
+                <span className="prompt-bar__effort-help" title={effortHint}>
                   <HugeiconsIcon icon={HelpCircleIcon} size={14} strokeWidth={1.8} />
                 </span>
               </div>
               <div className="prompt-bar__effort-ends">
-                <span>Faster</span>
-                <span>Smarter</span>
+                <span>{effortEnds[0]}</span>
+                <span>{effortEnds[1]}</span>
               </div>
               <div
                 className="prompt-bar__effort-track"
                 role="slider"
                 tabIndex={0}
-                aria-label="Effort"
+                aria-label={effortTitle}
                 aria-valuemin={0}
                 aria-valuemax={efforts.length - 1}
                 aria-valuenow={effortIndex}
@@ -667,7 +672,7 @@ export default function PromptBar({
             <button
               type="button"
               className="prompt-bar__pick"
-              aria-label="Choose effort"
+              aria-label={`Choose ${effortTitle.toLowerCase()}`}
               aria-expanded={effortOpen}
               data-on={effortOpen ? '' : undefined}
               data-max={maxed ? '' : undefined}

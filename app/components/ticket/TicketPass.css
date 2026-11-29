@@ -1,0 +1,101 @@
+.ticket-pass {
+  --pass-height: 100dvh;
+  --pass-travel: 205svh;
+  --pass-run: calc(var(--pass-height) + var(--pass-travel));
+}
+.pass-about, .pass-github { display: flow-root; }
+.pass-about { position: relative; }
+.pass-track { display: none; }
+.ticket-pass[data-enhanced] .pass-about-run::after,
+.ticket-pass[data-enhanced] .pass-github-run::before {
+  content: "";
+  display: block;
+  height: var(--pass-travel);
+  pointer-events: none;
+}
+.ticket-pass[data-enhanced] .pass-track {
+  display: block;
+  height: var(--pass-run);
+  margin-top: calc(-1 * var(--pass-run));
+  pointer-events: none;
+}
+.ticket-pass[data-enhanced] .pass-github-run {
+  margin-top: calc(-1 * var(--pass-run));
+  pointer-events: none;
+}
+.pass-github {
+  pointer-events: auto;
+  background: #f8fafc;
+}
+.ticket-pass[data-enhanced] .pass-github { min-height: var(--pass-height); }
+.pass-desk {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--pass-height);
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  overflow: clip;
+  background-color: #dad9cf;
+  background-image:
+    radial-gradient(ellipse at 48% 43%, #f7f5eb, #e9e7db 45%, transparent 78%),
+    repeating-linear-gradient(116deg, #636b4c08 0 1px, transparent 1px 4px);
+}
+.ticket-pass[data-active] .pass-desk { visibility: visible; pointer-events: auto; }
+.ticket-pass[data-active] .pass-about,
+.ticket-pass[data-active] .pass-github {
+  position: sticky;
+  z-index: 3;
+  pointer-events: none;
+}
+.ticket-pass[data-active] .pass-about {
+  top: calc(var(--pass-height) - var(--source-height));
+}
+.ticket-pass[data-active] .pass-github {
+  bottom: calc(var(--window-height) - var(--destination-height));
+  transform-origin: 50% calc(var(--pass-height) / 2);
+}
+.pass-stock {
+  opacity: 0;
+  filter: drop-shadow(0 14px 18px #363a2f24) drop-shadow(0 2px 2px #363a2f1f);
+}
+.pass-stub-ink {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 100%;
+  padding: clamp(11px, 1.6vw, 22px);
+  color: #f7f0da;
+  background: repeating-linear-gradient(135deg, transparent 0 5px, #f7f0da09 5px 6px);
+  font-family: Georgia, serif;
+}
+.pass-stub-ink > span {
+  font-size: clamp(18px, 2.6vw, 36px);
+  line-height: .99;
+  letter-spacing: -.055em;
+}
+.pass-stub-ink small, .pass-imprint small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 clamp(8px, .8vw, 11px)/1.2 ui-monospace, monospace;
+}
+.pass-imprint {
+  position: absolute;
+  inset: auto 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 500 clamp(14px, 1.6vw, 20px)/1 Georgia, serif;
+}
+.pass-imprint i {
+  width: 37px;
+  height: 13px;
+  background: repeating-linear-gradient(90deg,#354139 0 1px,transparent 1px 3px,#354139 3px 5px,transparent 5px 7px);
+}
+.pass-stock .tear-ticket__piece--stub:focus-visible .tear-ticket__stub {
+  outline: 2px solid #fff1bf;
+  outline-offset: -7px;
+}

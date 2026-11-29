@@ -8,7 +8,7 @@ const DRIFT_TOLERANCE_PX = 4;
 const CORRECTION_WINDOW_MS = 2500;
 const USER_SCROLL_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"];
 // Sections that mount in later render stages. Unknown hashes are left alone.
-const STAGED_SECTION_IDS = new Set(["about", "projects", "contact", "work", "footer"]);
+const STAGED_SECTION_IDS = new Set(["about", "github", "projects", "contact", "work", "footer"]);
 
 const decodeHash = (hash) => {
   if (!hash || hash.length < 2) return null;
@@ -23,7 +23,15 @@ const isBodyLocked = () =>
   typeof document !== "undefined" &&
   document.body.style.position === "fixed";
 
-const targetTop = (el) => el.getBoundingClientRect().top + window.scrollY;
+const targetTop = (el) => {
+  const bridge = el.closest(".poke-bridge[data-ready]");
+  if (bridge && el.id === "contact") return bridge.getBoundingClientRect().top + window.scrollY;
+  if (bridge && el.id === "work") return bridge.querySelector(".poke-landing").getBoundingClientRect().top + window.scrollY + el.offsetTop;
+  if (el.id === "hero") return el.parentElement.getBoundingClientRect().top + window.scrollY;
+  const aboutRun = el.id === "about" && el.closest(".pass-about-run");
+  if (aboutRun) return aboutRun.getBoundingClientRect().top + window.scrollY + el.offsetTop;
+  return el.getBoundingClientRect().top + window.scrollY;
+};
 
 /**
  * Sections below the hero mount in later render stages, so a cold `/#contact`
@@ -140,6 +148,19 @@ export default function useHashNavigation({ lenisRef, onTargetMissing }) {
       const anchor = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
       if (!anchor) return;
       const id = decodeHash(anchor.getAttribute("href"));
+      if (((id === "hero" || id === "about") && document.documentElement.classList.contains("paper-in-view")) ||
+          ((id === "work" || id === "contact") && document.querySelector(".poke-bridge[data-ready]"))) {
+        const section = document.getElementById(id);
+        if (section) {
+          // The anchor is temporarily projected onto the paper. Target the
+          // stable document position and avoid a second Lenis anchor request.
+          event.preventDefault();
+          event.stopPropagation();
+          if (window.location.hash !== `#${id}`) window.history.pushState(null, "", `#${id}`);
+          scrollToTop(targetTop(section), true);
+          return;
+        }
+      }
       if (!id || !STAGED_SECTION_IDS.has(id) || document.getElementById(id)) return; // existing/unknown targets: unchanged behaviour
       event.preventDefault();
       if (window.location.hash !== `#${id}`) {
