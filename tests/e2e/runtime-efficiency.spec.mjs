@@ -1,6 +1,6 @@
 // P-07/P-08/P-16/P-18: no offscreen rendering, no leaked contexts, no detached playing videos, idle settles.
 import { test, expect } from "@playwright/test";
-import { mockGithub, dismissConsentIfShown, scrollToId, DRAW_COUNTER } from "./helpers.mjs";
+import { mockGithub, dismissConsentIfShown, scrollToId, DRAW_COUNTER, offscreenDrawsDuring } from "./helpers.mjs";
 
 test.beforeEach(async ({ context }) => {
   await mockGithub(context);
@@ -13,7 +13,7 @@ const drawsDuring = async (page, ms) => {
   return (await page.evaluate(() => window.__draws)) - a;
 };
 
-test("no WebGL draws while every canvas is offscreen (at hero, after all stages)", async ({ page }) => {
+test("no WebGL draws from offscreen canvases (at hero, after all stages)", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
   await dismissConsentIfShown(page, 4000);
@@ -22,7 +22,8 @@ test("no WebGL draws while every canvas is offscreen (at hero, after all stages)
   expect(await drawsDuring(page, 1000)).toBeGreaterThan(30); // visible scene renders
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(1500);
-  expect(await drawsDuring(page, 2000)).toBe(0);
+  // The hero's own neon heading may animate; every scene below it must be idle.
+  expect(await offscreenDrawsDuring(page, 2000)).toEqual([]);
 });
 
 test("About holo card in/out cycling does not grow WebGL contexts or evict the project scene", async ({ page }) => {
@@ -34,19 +35,24 @@ test("About holo card in/out cycling does not grow WebGL contexts or evict the p
   const liveContexts = () => page.evaluate(() => (window.__glList || []).filter((gl) => !gl.isContextLost()).length);
   const warnings = [];
   page.on("console", (m) => { if (/Too many active WebGL contexts/i.test(m.text())) warnings.push(m.text()); });
-  const baseline = await liveContexts();
-  for (let i = 0; i < 10; i++) {
+  const cycle = async () => {
     await scrollToId(page, "about");
     await page.evaluate(() => window.scrollBy(0, 900));
     await page.waitForTimeout(700);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);
-  }
-  // The holo card mounts once near view and keeps its single context (it stops
-  // drawing offscreen): live contexts stay bounded and Chrome never has to evict one.
+  };
+  // The first visits mount About's scenes (lanyard, dither veil, then the holo
+  // card once its chunk arrives) once each.
+  const holo = page.locator("#about .holo-card[data-ready]");
+  for (let i = 0; i < 6 && (await holo.count()) === 0; i++) await cycle();
+  await expect(holo).toHaveCount(1);
+  const baseline = await liveContexts();
+  for (let i = 0; i < 10; i++) await cycle();
+  // Each scene keeps its single context (it stops drawing offscreen): cycling
+  // adds none, and Chrome never has to evict one.
   await expect(page.locator("#about .holo-card[data-ready]")).toHaveCount(1);
-  const after = await liveContexts();
-  expect(after - baseline).toBeLessThanOrEqual(1);
+  expect(await liveContexts()).toBe(baseline);
   expect(warnings).toEqual([]);
   await scrollToId(page, "projects");
   await page.waitForTimeout(1500);

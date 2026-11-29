@@ -57,7 +57,16 @@ export const DRAW_COUNTER = () => {
     for (const fn of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
       const orig = proto[fn];
       if (!orig) continue;
-      proto[fn] = function (...a) { window.__draws++; return orig.apply(this, a); };
+      proto[fn] = function (...a) {
+        window.__draws++;
+        // per canvas too, so a test can tell on-screen scenes from offscreen ones
+        const canvas = this.canvas;
+        if (canvas) {
+          if (!canvas.__draws) (window.__glCanvases = window.__glCanvases || []).push(canvas);
+          canvas.__draws = (canvas.__draws || 0) + 1;
+        }
+        return orig.apply(this, a);
+      };
     }
   };
   if (window.WebGLRenderingContext) wrap(WebGLRenderingContext.prototype);
@@ -85,4 +94,21 @@ export async function scrollToId(page, id) {
     const el = document.getElementById(i);
     if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY);
   }, id);
+}
+
+/** Draws made during `ms` by canvases that are offscreen (or detached) the whole time. */
+export async function offscreenDrawsDuring(page, ms) {
+  const snapshot = () => page.evaluate(() => (window.__glCanvases || []).map((canvas) => {
+    const r = canvas.getBoundingClientRect();
+    const onScreen = canvas.isConnected && r.width > 0 && r.height > 0 &&
+      r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+    return { draws: canvas.__draws, onScreen, name: canvas.className || canvas.parentElement?.className || "canvas" };
+  }));
+  const before = await snapshot();
+  await page.waitForTimeout(ms);
+  const after = await snapshot();
+  return after
+    .map((c, i) => ({ ...c, made: c.draws - (before[i]?.draws ?? 0), wasOnScreen: before[i]?.onScreen }))
+    .filter((c) => c.made > 0 && !c.onScreen && !c.wasOnScreen)
+    .map((c) => `${c.name}: ${c.made}`);
 }

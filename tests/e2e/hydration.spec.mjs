@@ -39,7 +39,7 @@ test("SSR HTML contains a semantic h1 named with the full intro", async ({ reque
   const html = await (await request.get("/")).text();
   const h1 = html.match(/<h1[^>]*>/);
   expect(h1, "h1 present").toBeTruthy();
-  expect(h1[0]).toMatch(/aria-label="Hello, I(&#x27;|')m Vedant Khare\."/);
+  expect(h1[0]).toMatch(/aria-label="Hello, Vice City\. I(&#x27;|')m Vedant Khare\."/);
 });
 
 test("static HTML does not preload a build-time day-phase plate", async ({ request }) => {
