@@ -371,7 +371,6 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
       canvas.toggleAttribute("data-visible", active);
       document.documentElement.classList.toggle("paper-in-view", active);
     }
-    if (target > 0.5 && !about.hasAttribute("data-paper-arrived")) about.setAttribute("data-paper-arrived", "");
     if (!active && !needsRender && position === target) return;
     // Lenis or the native viewport has already integrated this scroll delta.
     position = target;
@@ -462,7 +461,6 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     }
     aboutSlot.removeAttribute("data-holds-paper");
     aboutSlot.style.removeProperty("--paper-about-height");
-    about.removeAttribute("data-paper-arrived");
     sequence.style.removeProperty("--paper-hero-height");
     document.documentElement.classList.remove("paper-in-view");
     const resources = new Set();

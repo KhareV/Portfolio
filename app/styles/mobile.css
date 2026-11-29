@@ -101,27 +101,6 @@
     font-size: 1.3rem !important;
   }
 
-  /* About section tablet */
-  section#about > div {
-    display: grid !important;
-    grid-template-columns: repeat(2, 1fr) !important;
-    gap: 1.25rem !important;
-    padding: 1rem !important;
-  }
-
-  section#about .grid-container {
-    width: 100% !important;
-    height: auto !important;
-    min-height: 320px !important;
-    padding: 1.5rem !important;
-  }
-
-  .about-globe {
-    height: 300px !important;
-    max-width: 350px !important;
-    margin: 0 auto !important;
-  }
-
   .grid-headtext {
     font-size: 1.5rem !important;
     margin-bottom: 0.75rem !important;
@@ -130,12 +109,6 @@
   .grid-subtext {
     font-size: 0.95rem !important;
     line-height: 1.5 !important;
-  }
-
-  /* Profile image sizing */
-  section#about img {
-    max-height: 300px !important;
-    object-fit: cover !important;
   }
 
   /* Projects section tablet */

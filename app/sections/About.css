@@ -1,0 +1,151 @@
+.about-folio {
+  --folio-ink: #192f37;
+  --folio-rule: #c8bb9e;
+  --folio-paper: #f5edde;
+  --folio-serif: Georgia, "Times New Roman", serif;
+  color: var(--folio-ink);
+  background: radial-gradient(ellipse at 0% 30%, #fffaf0, transparent 54%), var(--folio-paper);
+  padding: clamp(88px, 9vw, 145px) max(5vw, calc((100% - 1340px) / 2)) clamp(56px, 7vw, 110px);
+  font: 400 1rem/1.55 system-ui, sans-serif;
+}
+.folio-mast {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 3vw, 48px);
+  border-bottom: 3px double var(--folio-rule);
+  padding-bottom: clamp(18px, 2.4vw, 34px);
+  margin-bottom: clamp(18px, 2.4vw, 34px);
+}
+.folio-mast h2, .about-folio h3 { font-family: var(--folio-serif); font-weight: 400; letter-spacing: -.065em; }
+.folio-mast h2 { flex: none; font-size: clamp(66px, 8.4vw, 132px); line-height: .98; }
+.about-folio em { font-weight: 400; }
+.folio-panorama {
+  flex: 1; height: clamp(48px, 5.2vw, 82px);
+  border-radius: 100px 3px 100px 3px;
+  background: #12243a url('/paper/endpaper.webp') center 79% / cover;
+  box-shadow: inset 0 0 0 1px #b5945b;
+}
+.folio-location, .folio-label, .folio-collectible small {
+  font: 600 .66rem/1.45 ui-monospace, monospace;
+  text-transform: uppercase; letter-spacing: .14em;
+}
+.folio-location { display: inline-flex; align-items: center; gap: 7px; }
+.folio-spread { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(14px, 1.65vw, 27px); }
+.folio-spread > * { min-width: 0; overflow: hidden; border-radius: 4px; }
+.folio-profile {
+  grid-column: span 8; display: grid; grid-template-columns: 45% 1fr;
+  border: 1px solid var(--folio-rule); background: #fff9ec;
+}
+.folio-badge-stage {
+  position: relative; isolation: isolate; min-height: 350px;
+  background: linear-gradient(110deg, #0b192d85, #192a3a48), #18283d url('/paper/plum-washi.webp') center / cover;
+}
+/* Scenes fill their stage without taking part in its sizing, so a canvas resize never feeds back into layout. */
+.folio-badge-stage > .lanyard, .folio-head-stage > .dither-veil { position: absolute; inset: 0; width: auto; height: auto; }
+.folio-badge-stage::before {
+  content: ""; position: absolute; inset: 12px; border: 1px solid #ebcf915c; pointer-events: none;
+}
+.folio-static-badge {
+  position: absolute; width: min(48%, 152px); aspect-ratio: .71; left: 50%; top: 50%;
+  transform: translate(-50%, -42%) rotate(-5deg); border: 6px solid #ede6d4; border-radius: 8px;
+  background: #e0d6c3; box-shadow: 3px 12px 16px #06112578;
+}
+.folio-static-badge img { border-radius: 2px; }
+.folio-static-badge::before {
+  content: ""; position: absolute; bottom: 100%; left: 45%; width: 13%; height: 260px;
+  background: linear-gradient(90deg, #555554, #25282f 30% 72%, #555554);
+}
+.folio-bio, .folio-tools, .folio-contact-copy { padding: clamp(24px, 3.1vw, 49px); }
+.folio-label { margin: 0 0 14px; color: #755c32; }
+.folio-bio { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.folio-bio h3 { font-size: clamp(49px, 5.1vw, 82px); line-height: .91; margin-bottom: 23px; }
+.folio-bio h3 em { color: #4e6766; }
+.folio-spread p:not(.folio-label) { font-size: clamp(.9rem, 1.04vw, 1rem); line-height: 1.65; max-width: 46ch; }
+.folio-link { display: inline-flex; align-items: center; gap: 7px; font: 600 .82rem/1.5 system-ui, sans-serif; border-bottom: 1px solid #ad936a; padding: 5px 0; }
+.folio-link:hover { color: #85582b; }
+.folio-bio .folio-link { margin-top: 18px; }
+.folio-collectible {
+  grid-column: span 4; display: flex; flex-direction: column;
+  color: #fbf0d9; background: #162333; border: 1px solid #1b2a38;
+}
+.folio-card-stage {
+  position: relative; flex: 1; min-height: 265px; isolation: isolate; overflow: hidden;
+  background: radial-gradient(ellipse at 48% 35%, #855454, #59343b 65%, #3f252e);
+}
+.folio-card-stage::before, .folio-card-stage::after {
+  content: ""; position: absolute; pointer-events: none;
+}
+.folio-card-stage::before {
+  inset: 12px; border: 3px double #d5af7180;
+  background: linear-gradient(120deg, #fff4cf07, #190e160a), url('/paper/plum-washi.webp') center / cover;
+  background-blend-mode: luminosity; mix-blend-mode: luminosity; opacity: .19;
+}
+.folio-card-stage::after {
+  width: 71%; height: 86%; left: 14.5%; top: 7%; border-radius: 50%;
+  border: 1px solid #edcc895c; outline: 1px solid #edcc8930; outline-offset: 5px;
+  background: radial-gradient(ellipse, #4b2c3466, transparent 72%);
+  z-index: -1;
+}
+.folio-card-mount { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(46%, 177px); display: flex; justify-content: center; }
+.folio-collectible figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 1px solid #ddca9c56; padding: 16px 20px; }
+.folio-collectible figcaption span { font: italic 1.55rem/1.15 var(--folio-serif); }
+.folio-collectible small { color: #dfceb2; font-size: .57rem; }
+.folio-tools { grid-column: span 5; background: #1b343b; color: #f6efde; }
+.folio-tools h3, .folio-contact h3 { font-size: clamp(37px, 3.9vw, 64px); line-height: 1.03; }
+.folio-tools dl { margin-top: 23px; border-top: 1px solid #ddcdb94d; }
+.folio-tools dl div { display: grid; grid-template-columns: minmax(76px, 29%) 1fr; gap: 8px; border-bottom: 1px solid #ddcdb933; padding: 11px 0; }
+.folio-tools dt { padding-top: 3px; font: 500 .67rem/1.5 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .07em; color: #ddc48e; }
+.folio-tools dd { font-size: .89rem; line-height: 1.5; }
+.folio-botany {
+  grid-column: span 7; position: relative; isolation: isolate;
+  display: grid; grid-template-columns: 1fr minmax(0, 34%); grid-template-rows: 1fr auto;
+  min-height: 305px; padding: clamp(21px, 2.8vw, 41px);
+  background: #102942; border: 1px solid #274050;
+}
+.folio-cyanotype { object-fit: cover; object-position: left center; z-index: -1; }
+.folio-flower-stage, .folio-botany figcaption {
+  grid-column: 2; background-color: #f4eddb; position: relative;
+  box-shadow: 5px 8px 12px #07142554;
+}
+.folio-flower-stage {
+  display: grid; place-items: center; padding: 16px 12px 7px;
+  background-image: linear-gradient(#877a5412 1px, transparent 1px), linear-gradient(90deg, #877a5412 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+.folio-flower-stage::before {
+  content: ""; position: absolute; top: -8px; left: 28%; width: 44%; height: 19px;
+  transform: rotate(-5deg); background: #caba8abf;
+  box-shadow: inset 0 1px 1px #fff3cf66; pointer-events: none;
+}
+.folio-sunflower { display: block; width: min(86%, 129px); height: auto; overflow: visible; }
+.folio-botany figcaption { padding: 10px 3px 14px; text-align: center; font: italic clamp(.78rem, 1.4vw, 1.22rem)/1.2 var(--folio-serif); }
+.folio-botany figcaption::before { content: ""; display: block; width: 25px; margin: 0 auto 8px; border-top: 1px solid #b8aa88; }
+.folio-contact { grid-column: 1 / -1; display: grid; grid-template-columns: 36% 1fr; background: #fdf7e9; border: 1px solid var(--folio-rule); }
+.folio-head-stage { position: relative; min-height: 275px; background: #101015; }
+.folio-contact-copy { align-self: center; }
+.folio-contact-copy > p:not(.folio-label) { margin: 14px 0 22px; }
+.folio-contact-actions { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.folio-contact-actions > :first-child { flex: 0 1 245px; }
+@media (min-width: 721px) and (max-width: 1040px) {
+  .about-folio { padding-inline: 4vw; }
+  .folio-bio { padding: 23px; }
+  .folio-card-stage { min-height: 235px; }
+  .folio-collectible figcaption { align-items: start; flex-direction: column; }
+}
+@media (max-width: 720px) {
+  .about-folio { padding: 88px 16px 46px; }
+  .folio-mast { flex-wrap: wrap; gap: 10px 18px; }
+  .folio-location { width: 100%; }
+  .folio-spread { grid-template-columns: minmax(0, 1fr); }
+  .folio-spread > * { grid-column: 1; }
+  .folio-profile { grid-template-columns: 39% 1fr; }
+  .folio-bio { padding: 24px 17px; }
+  .folio-bio h3 { font-size: clamp(40px, 9vw, 61px); }
+  .folio-badge-stage { min-height: 280px; }
+  .folio-static-badge { width: min(76%, 142px); }
+  .folio-card-stage { min-height: clamp(265px, 73vw, 390px); }
+  .folio-botany { min-height: clamp(245px, 65vw, 335px); padding: 22px 16px; grid-template-columns: 1fr 37%; }
+  .folio-flower-stage { padding: 12px 6px 4px; }
+  .folio-contact { grid-template-columns: 1fr; }
+  .folio-head-stage { height: 245px; min-height: 0; }
+}
