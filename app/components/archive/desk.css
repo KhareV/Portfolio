@@ -84,7 +84,7 @@
 .disk-rack {position:relative;display:flex;align-items:end;gap:2.3%;padding:0 1.7% 7px;margin:14px 0 6px;isolation:isolate}
 .disk-rack:after {content:"";position:absolute;bottom:0;left:0;right:0;z-index:-1;border-radius:5px;height:23px;background:linear-gradient(#87744a,#d9c38b 12%,#ad975e 25%,#74623b 75%,#d6ba7f 82%,#846c42);box-shadow:1px 3px 3px #70593277,6px 8px 10px #624b2c39}
 .disk-rack button {position:relative;flex:1;min-width:0;display:grid;justify-items:stretch;align-content:end;cursor:pointer;background:transparent;border:0;padding:0}
-.disk-art {position:relative;display:block;aspect-ratio:.99;background:linear-gradient(150deg,color-mix(in srgb,var(--plastic),white 18%),var(--plastic));border:1px solid #605b46;border-radius:4px 5px 3px 3px;box-shadow:inset 1px 1px 2px #ffffff90,1px 3px 2px #493d2d}
+.disk-art {position:relative;display:block;aspect-ratio:.96;background:linear-gradient(150deg,color-mix(in srgb,var(--plastic),white 18%),var(--plastic));border:1px solid #605b46;border-radius:4px 5px 3px 3px;box-shadow:inset 1px 1px 2px #ffffff90,1px 3px 2px #493d2d}
 .disk-art i {display:block;width:57%;height:37%;margin:auto;background:linear-gradient(104deg,#aaa997,#e4ddc7,#98998b);border-radius:0 0 2px 2px}.disk-art i:after {content:"";display:block;margin-left:65%;width:20%;height:85%;background:var(--plastic)}
 .disk-art b {position:absolute;left:7%;right:7%;bottom:6%;height:41%;padding-top:8%;background:#e8d7b5;border-top:4px solid var(--plastic);font:11px Georgia,serif}
 .bay-label {display:block;white-space:nowrap;font:clamp(8px,.79vw,13px)/1.3 Georgia,serif;background:#dfd0b1;color:#423925;border:1px solid #8c7a55;border-radius:2px;padding:3px 0}
@@ -124,3 +124,19 @@
 }
 .ticket-slot {opacity:0}
 .ticket-pass[data-active] .ticket-slot {opacity:1}
+
+/* Last Light: the desk holds while the room goes dark, then the canvas rises
+   above the page (.dusk-host) until Let's Talk is revealed. */
+.dusk-travel {height:0}
+.archive-desk[data-scene] .project-landing {position:sticky;top:min(0px, calc(100svh - var(--landing-h, 100svh)))}
+.archive-desk[data-scene] .dusk-travel {height:125svh}
+.desk-light {opacity:var(--gobo,1)}
+.dusk-host {position:fixed;left:0;right:0;top:0;height:100svh;z-index:45;pointer-events:none}
+.blank-bay {position:relative;flex:1;min-width:0;display:grid;justify-items:stretch;align-content:end}
+.disk-art--blank {background:linear-gradient(150deg,#e6e8e4cc,#b9bdb8aa);border-color:#8c8f88}
+.disk-art--blank b {font-style:italic}
+.blank-bay .bay-label {color:#6b6553;background:transparent;border-style:dashed}
+@media(max-width:760px){
+  .archive-desk[data-scene] .dusk-travel {height:70svh}
+}
+@media(prefers-reduced-motion:reduce){.archive-desk .dusk-travel{height:0}}

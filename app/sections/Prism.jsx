@@ -67,7 +67,8 @@ const Prism = ({
       Number.isFinite(steps) ? steps : isConstrainedDevice ? 64 : 96,
     );
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // A soft, ray-marched glow: rendering above 1x costs 4x and is not visible.
+    const dpr = Math.min(1, window.devicePixelRatio || 1);
     const renderer = new Renderer({
       dpr,
       alpha: transparent,
@@ -412,12 +413,23 @@ const Prism = ({
       }
 
       renderer.render({ scene: mesh });
-      if (continueRAF) {
+      if (continueRAF && !veiled) {
         raf = requestAnimationFrame(render);
       } else {
         raf = 0;
       }
     };
+
+    // Under the Last Light bridge the section is covered: draw one frame (so
+    // the program is compiled before the reveal), then wait.
+    const section = container.closest("#contact");
+    let veiled = !!section?.hasAttribute("data-veiled");
+    const onVeil = (event) => {
+      veiled = !!event.detail;
+      if (veiled) stopRAF();
+      else startRAF();
+    };
+    section?.addEventListener("contact-veiled", onVeil);
 
     let io = null;
     if (suspendWhenOffscreen) {
@@ -434,6 +446,7 @@ const Prism = ({
 
     return () => {
       stopRAF();
+      section?.removeEventListener("contact-veiled", onVeil);
       ro.disconnect();
       if (animationType === "hover") {
         if (onPointerMove)
