@@ -38,11 +38,10 @@ const Github = lazy(loadGithub);
 const TicketPass = lazy(() => import("./ticket/TicketPass"));
 
 const loadLogoAnimation = () => import("./LogoAnimation");
-const loadEarthCanvas = () => import("./Earth");
 const loadSound = () => import("./Sound");
 
 const LogoAnimation = lazy(loadLogoAnimation);
-const EarthCanvas = lazy(loadEarthCanvas);
+const CocoonCanvas = lazy(() => import("./cocoon/CocoonCanvas"));
 const Sound = lazy(loadSound);
 
 // Each lazily loaded section is isolated: a failed chunk or a render error in
@@ -138,7 +137,7 @@ const AppContent = () => {
   const isFullyLoaded = isReadySignalled || readinessTimedOut;
   const shouldRenderPointer = !disableHeavyVisuals;
   const shouldRenderSound = !disableHeavyVisuals;
-  const shouldRenderEarthCanvas = !isMobile && !disableHeavyVisuals;
+  const shouldRenderCocoon = !isMobile && !disableHeavyVisuals;
   const shouldShowLoadingOverlay = !disableHeavyVisuals && !overlayDone;
   const shouldRenderStageOne = renderStage >= 1;
   const shouldRenderStageTwo = renderStage >= 2;
@@ -216,30 +215,6 @@ const AppContent = () => {
       window.clearTimeout(stageThreeFallbackTimerId);
     };
   }, []);
-
-  useEffect(() => {
-    if (!shouldRenderEarthCanvas || renderStage < 2) {
-      return;
-    }
-
-    let cancelled = false;
-    const idleTaskId = runWhenIdle(async () => {
-      if (cancelled) {
-        return;
-      }
-
-      try {
-        await loadEarthCanvas();
-      } catch (error) {
-        console.warn("Earth chunk prefetch failed:", error);
-      }
-    }, 1200);
-
-    return () => {
-      cancelled = true;
-      cancelIdleTask(idleTaskId);
-    };
-  }, [shouldRenderEarthCanvas, renderStage]);
 
   useEffect(() => {
     if (disableHeavyVisuals) {
@@ -478,23 +453,10 @@ const AppContent = () => {
 
           {shouldRenderStageThree && (
             <>
-              {shouldRenderEarthCanvas && (
+              {shouldRenderCocoon && (
                 <Guarded>
-                  <div className="relative mx-4 my-10 rounded-[2rem] border border-white/15 bg-black p-4 md:p-6 shadow-[0_24px_60px_rgba(2,6,23,0.45)] overflow-hidden">
-                    <div
-                      className="pointer-events-none absolute inset-0 opacity-70"
-                      style={{
-                        backgroundImage:
-                          "radial-gradient(circle at 12% 18%, rgba(255,255,255,0.8) 1.2px, transparent 2px), radial-gradient(circle at 68% 26%, rgba(255,255,255,0.55) 1px, transparent 2px), radial-gradient(circle at 86% 72%, rgba(255,255,255,0.65) 1.1px, transparent 2px), radial-gradient(circle at 34% 78%, rgba(255,255,255,0.45) 1px, transparent 2px), radial-gradient(circle at 55% 52%, rgba(255,255,255,0.35) 0.9px, transparent 2px)",
-                        backgroundSize:
-                          "240px 240px, 280px 280px, 320px 320px, 260px 260px, 300px 300px",
-                      }}
-                    />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-500/15 via-transparent to-sky-400/10" />
-
-                    <div className="relative z-10 rounded-[1.4rem] overflow-hidden">
-                      <EarthCanvas />
-                    </div>
+                  <div className="relative mx-4 my-10 overflow-hidden rounded-[2rem]">
+                    <CocoonCanvas />
                   </div>
                 </Guarded>
               )}
