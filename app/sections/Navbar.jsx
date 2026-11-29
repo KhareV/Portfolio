@@ -9,7 +9,8 @@ const GITHUB_URL = "https://github.com/KhareV";
 const NAV_ITEMS = [
   { label: "Home", href: "#hero" },
   { label: "About", href: "#about" },
-  { label: "Work", href: "#work" },
+  { label: "Work", href: "#projects" },
+  { label: "Career", href: "#work" },
   { label: "Contact", href: "#contact" },
   {
     label: "Github",
@@ -20,7 +21,7 @@ const NAV_ITEMS = [
 ];
 
 // Sections the dot follows while scrolling, in page order.
-const SECTION_IDS = ["hero", "about", "work", "contact"];
+const SECTION_IDS = ["hero", "about", "projects", "contact", "work"];
 
 // PillNav renders every link through this: external links open in a new tab.
 const NavLink = forwardRef(function NavLink({ href, children, ...props }, ref) {

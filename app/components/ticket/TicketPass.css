@@ -106,3 +106,8 @@
 .ticket-pass[data-active] .pass-github {
   will-change: transform;
 }
+.pass-github {background:#efe1cb}
+.pass-flight {display:none;position:fixed;z-index:5;left:0;top:0;pointer-events:none;background:#254b41;color:#f7f0da;border-radius:7px;box-shadow:1px 5px 7px #332d2344;transform-origin:center;overflow:hidden}
+.ticket-pass[data-active][data-docking] .pass-flight {display:block}
+.ticket-pass[data-active][data-docking] .tear-ticket__piece--stub {visibility:hidden!important}
+.ticket-pass[data-active] .archive-plate:after {content:"";position:absolute;inset:auto 0 -2px;height:3px;background:radial-gradient(ellipse at calc(var(--edge-sweep,0)*130% - 15%) 50%,#f5ffc6 0%,#b7f371aa 8%,transparent 25%);pointer-events:none}

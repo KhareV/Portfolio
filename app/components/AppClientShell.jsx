@@ -23,24 +23,20 @@ const loadPointer = () => import("./Pointer");
 const Pointer = lazy(loadPointer);
 
 const loadAbout = () => import("../sections/About");
-const loadProjects = () => import("../sections/Projects");
 const loadContact = () => import("../sections/Contact");
 const loadFooter = () => import("../sections/Footer");
 const loadWorkExperience = () => import("../sections/WorkExperience");
 const loadGithub = () => import("../sections/Github");
 
 const About = lazy(loadAbout);
-const Projects = lazy(loadProjects);
 const Contact = lazy(loadContact);
 const Footer = lazy(loadFooter);
 const WorkExperience = lazy(loadWorkExperience);
 const Github = lazy(loadGithub);
 const TicketPass = lazy(() => import("./ticket/TicketPass"));
 
-const loadLogoAnimation = () => import("./LogoAnimation");
 const loadSound = () => import("./Sound");
 
-const LogoAnimation = lazy(loadLogoAnimation);
 const CocoonCanvas = lazy(() => import("./cocoon/CocoonCanvas"));
 const Sound = lazy(loadSound);
 
@@ -428,9 +424,6 @@ const AppContent = () => {
                   github={<Guarded><Github /></Guarded>}
                 />
               </Guarded>
-              <Guarded>
-                <LogoAnimation isLoading={!isFullyLoaded} />
-              </Guarded>
               {shouldRenderSound && (
                 <Guarded>
                   <Sound />
@@ -441,9 +434,6 @@ const AppContent = () => {
 
           {shouldRenderStageTwo && (
             <>
-              <Guarded>
-                <Projects disableHeavyVisuals={disableHeavyVisuals} />
-              </Guarded>
               <ExperienceBridge
                 contact={<Guarded><Contact /></Guarded>}
                 experience={shouldRenderStageThree && <Guarded><WorkExperience disableHeavyVisuals={disableHeavyVisuals} /></Guarded>}
