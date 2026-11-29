@@ -223,6 +223,8 @@ const Footer = () => {
         <p className="text-sm text-gray-300 text-center md:text-left">
           © 2024 Vedant Khare. All rights reserved.{" "}
           <a className="underline underline-offset-2" href="/pokeball/credits.txt">Model credit</a>
+          {" · "}
+          <a className="underline underline-offset-2" href="/cocoon/credits.txt">Cocoon credits</a>
         </p>
       </div>
     </footer>

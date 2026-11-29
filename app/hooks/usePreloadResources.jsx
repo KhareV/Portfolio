@@ -46,7 +46,6 @@ const getSupportingImageAssets = () => [
 const OPTIONAL_HEAVY_ASSETS = [
   "/models/computer.glb",
   "/models/human/developer.glb",
-  "/planet/scene.opt.glb",
 ];
 
 const BACKGROUND_WARMUP_TIMEOUT = 1500;
