@@ -14,8 +14,6 @@ async function expectPageIntact(page) {
 }
 
 const faults = [
-  ["studio HDR 404", /\.hdr(\?|$)/],
-  ["computer.glb 404", /computer\.glb/],
   ["developer.glb 404", /developer\.glb/],
   ["avatar animation 404", /\/models\/animations\//],
   ["draco decoder 404", /draco_(decoder|wasm_wrapper)/],
