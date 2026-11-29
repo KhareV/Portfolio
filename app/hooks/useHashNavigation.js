@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { setNavigating } from "../lib/scrollOwner";
 
 const MAX_WAIT_MS = 15000;
 const SETTLE_FRAMES = 3;
@@ -53,6 +54,7 @@ export default function useHashNavigation({ lenisRef, onTargetMissing }) {
     let cancelUserListeners = null;
 
     const stop = () => {
+      setNavigating(false);
       if (rafId != null) window.cancelAnimationFrame(rafId);
       rafId = null;
       cancelUserListeners?.();
@@ -70,6 +72,7 @@ export default function useHashNavigation({ lenisRef, onTargetMissing }) {
 
     const navigate = (id, { smooth }) => {
       stop();
+      setNavigating(true);
       const myGeneration = ++generation;
       const startedAt = performance.now();
       let lastTop = null;
