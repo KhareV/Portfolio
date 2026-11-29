@@ -19,7 +19,13 @@ test("no WebGL draws from offscreen canvases (at hero, after all stages)", async
   await dismissConsentIfShown(page, 4000);
   await scrollToId(page, "projects");
   await page.waitForTimeout(3000);
-  expect(await drawsDuring(page, 1000)).toBeGreaterThan(30); // visible scene renders
+  // The desk at rest is static and draws only when something changes: scroll it.
+  const before = await page.evaluate(() => window.__draws);
+  for (let i = 0; i < 12; i++) {
+    await page.evaluate((dy) => window.scrollBy(0, dy), i % 2 ? -24 : 24);
+    await page.waitForTimeout(70);
+  }
+  expect((await page.evaluate(() => window.__draws)) - before).toBeGreaterThan(5); // visible scene renders
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(1500);
   // The hero's own neon heading may animate; every scene below it must be idle.
