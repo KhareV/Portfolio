@@ -40,7 +40,7 @@ test("healthy path shows no failure fallbacks and every scene renders", async ({
   await expect(page.getByText(/could not be loaded|preview unavailable|Lightweight preview/i)).toHaveCount(0);
   await scrollToId(page, "projects");
   await page.waitForTimeout(1500);
-  await expect(page.locator("#projects canvas")).toHaveCount(1);
+  await expect(page.locator(".archive-desk canvas")).toHaveCount(1);
   await scrollToId(page, "work");
   await page.waitForTimeout(1500);
   await expect(page.locator("#work canvas")).toHaveCount(1);

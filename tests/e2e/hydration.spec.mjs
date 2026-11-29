@@ -31,7 +31,7 @@ test("automation (navigator.webdriver) gets the full experience, not a lab varia
   expect(await page.evaluate(() => navigator.webdriver)).toBe(true);
   await expect(page.locator("html.lenis, html[class*='lenis']")).toHaveCount(1, { timeout: 10_000 });
   await page.evaluate(() => document.getElementById("projects")?.scrollIntoView());
-  await expect(page.locator("#projects canvas")).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator(".archive-desk canvas")).toHaveCount(1, { timeout: 15_000 });
   await expect(page.getByText("Lightweight preview enabled")).toHaveCount(0);
 });
 

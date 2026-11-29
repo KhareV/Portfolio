@@ -71,7 +71,7 @@ test("fault isolation: all third-party hosts blocked (offline CDN)", async ({ pa
   await page.waitForTimeout(4000);
   await expectPageIntact(page);
   // healthy path needs no CDN: the project canvas must exist
-  await expect(page.locator("#projects canvas")).toHaveCount(1);
+  await expect(page.locator(".archive-desk canvas")).toHaveCount(1);
   // the Draco-compressed developer model must decode with the self-hosted decoder
   await scrollToId(page, "work");
   await page.waitForTimeout(5000);
@@ -93,10 +93,13 @@ test("GitHub: corrupted localStorage cache does not crash the page", async ({ pa
   await expectPageIntact(page);
 });
 
-test("GitHub: upstream 500 shows an error state without crashing", async ({ page, context }) => {
+test("GitHub: upstream 500 keeps the dated last-good record without crashing", async ({ page, context }) => {
   await mockGithub(context, { status: 500 });
   await page.goto("/");
   await page.waitForTimeout(6000);
   await expectPageIntact(page);
-  await expect(page.getByText(/Unable to fetch GitHub data/i)).toBeVisible();
+  await scrollToId(page, "github");
+  // The archive falls back to the build-time snapshot and says when it was taken.
+  await expect(page.locator(".archive-colophon")).toContainText(/Repository record · \d{1,2} \w{3} \d{4}/);
+  await expect(page.locator(".repo-row").first()).toHaveAttribute("href", /github\.com\/KhareV\//);
 });

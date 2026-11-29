@@ -57,26 +57,39 @@ test("About holo card in/out cycling does not grow WebGL contexts or evict the p
   await scrollToId(page, "projects");
   await page.waitForTimeout(1500);
   const lost = await page.evaluate(() => {
-    const c = document.querySelector("#projects canvas");
+    const c = document.querySelector(".archive-desk canvas");
     const gl = c && (c.getContext("webgl2") || c.getContext("webgl"));
     return gl ? gl.isContextLost() : "no-canvas";
   });
   expect(lost).toBe(false);
 });
 
-test("switching projects leaves only the selected project video playing; none when offscreen", async ({ page }) => {
+test("rapid disk selections settle on one project; the choice survives scrolling away", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
   await dismissConsentIfShown(page, 4000);
   await scrollToId(page, "projects");
-  await page.waitForTimeout(2500);
-  const next = page.getByRole("button", { name: "Next project" });
-  for (let i = 0; i < 5; i++) { await next.click(); await page.waitForTimeout(900); }
-  const playing = await page.evaluate(() => [...(window.__videos || [])].filter((v) => !v.paused).length);
-  expect(playing).toBeLessThanOrEqual(1);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => [...(window.__videos || [])].filter((v) => !v.paused).length)).toBe(0);
+  await expect(page.locator(".archive-desk[data-painted]")).toHaveCount(1, { timeout: 20_000 });
+  const disks = page.getByRole("group", { name: "Select a project disk" }).getByRole("button");
+  await disks.nth(1).click();
+  await disks.nth(3).click();
+  await page.waitForTimeout(1200);
+  const state = () => page.evaluate(() => ({
+    title: document.querySelector(".work-copy h3").textContent,
+    pressed: document.querySelector(".disk-rack [aria-pressed=true] .bay-label").textContent,
+    screen: document.querySelector(".crt-position").getAttribute("aria-label"),
+    href: document.querySelector(".project-action").href,
+  }));
+  const chosen = await state();
+  expect(chosen.title).toBe("Pixabay Gallery");
+  expect(chosen.pressed).toBe(chosen.title);
+  expect(chosen.screen).toBe(chosen.title + " project preview");
+  expect(chosen.href).toContain("Pixabay-Gallery");
+  await scrollToId(page, "github");
+  await page.waitForTimeout(800);
+  await scrollToId(page, "projects");
+  await page.waitForTimeout(800);
+  expect(await state()).toEqual(chosen);
 });
 
 test("idle page settles: few animation callbacks at the hero after load", async ({ page }) => {
