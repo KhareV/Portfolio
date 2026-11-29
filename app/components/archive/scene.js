@@ -224,7 +224,9 @@ export async function createDesk(root,projects,initial,commit,fail){
     const contactNode=contactEl();
     const contactTop=contactNode?contactNode.getBoundingClientRect().top:rootRect.bottom;
     const q=clamp((scrolled-L.duskStart)/Math.max(1,contactTop-rootTop-L.duskStart));
-    dusking=q>0;
+    // A few pixels of dead zone: landing on #projects (nav jump) can round a
+    // hair past the dusk start, which would otherwise lock disk selection.
+    dusking=q>.002;
     if(Math.abs(q-shownQ)>.0005){shownQ=q;root.dataset.dusk=q.toFixed(3)}
     if(dusking && swap)settle(swap.to);
     dusk.seek(q);
