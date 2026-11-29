@@ -385,8 +385,9 @@ const Hero = () => {
   return (
     <section
       id="hero"
+      data-hero-phase={isClient ? dayPhase : undefined}
       className={cn(
-        "relative w-screen min-h-[180vh] md:min-h-[200vh] overflow-hidden text-white",
+        "relative w-screen min-h-[180vh] md:min-h-svh overflow-hidden text-white",
       )}
     >
       <div className="absolute inset-0 overflow-hidden">
@@ -395,6 +396,7 @@ const Hero = () => {
         {isClient && visibleBackgroundPhases.map((phase) => (
           <NextImage
             key={phase}
+            data-phase-plate={phase}
             src={HERO_BACKGROUNDS[phase]}
             alt=""
             aria-hidden="true"
@@ -421,7 +423,7 @@ const Hero = () => {
         ))}
       </div>
 
-      <div className="relative z-10 mx-auto flex min-h-[180vh] md:min-h-[200vh] w-full max-w-[1480px] flex-col items-center px-4 pb-0 pt-24 sm:px-8 md:px-12 md:pt-40">
+      <div className="relative z-10 mx-auto flex min-h-[180vh] md:min-h-svh w-full max-w-[1480px] flex-col items-center px-4 pb-0 pt-24 sm:px-8 md:px-12 md:pb-8 md:pt-40">
         <motion.h1
           ref={headingRef}
           // full name for assistive tech from the first render (SSR included);
@@ -434,16 +436,16 @@ const Hero = () => {
         >
           {/* The typed text is visual only; the heading's name is the full intro. */}
           <span aria-hidden="true">
-            {typedLines.map((line, idx) => (
-              <React.Fragment key={idx}>
-                {renderTypedLine(
-                  line,
-                  idx,
-                  !isTypingDone && idx === typedLines.length - 1,
-                )}
-                {idx < typedLines.length - 1 ? <br /> : null}
-              </React.Fragment>
-            ))}
+            <span className="block">
+              {renderTypedLine(typedLines[0], 0, !isTypingDone && typedLines.length === 1)}
+            </span>
+            <span className="grid">
+              <span className="invisible col-start-1 row-start-1">{HERO_INTRO_TEXT.split("\n")[1]}</span>
+              <span className="col-start-1 row-start-1">
+                {typedLines[1] ?? ""}
+                {!isTypingDone && typedLines.length > 1 ? typingCaret : null}
+              </span>
+            </span>
           </span>
         </motion.h1>
 

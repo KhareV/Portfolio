@@ -4,7 +4,7 @@ import { memo, useRef } from "react";
 import Image from "next/image";
 import { motion, useInView } from "framer-motion";
 import dynamic from "next/dynamic";
-import { Mail, Code2, Globe2, Heart } from "lucide-react";
+import { Code2, Globe2, Heart } from "lucide-react";
 import Button from "../components/Button.jsx";
 import Sunflower from "../components/Sunflower.jsx";
 import TechMarquee from "../components/TechMarquee.jsx";
@@ -17,7 +17,7 @@ import {
 } from "../styles/spacing.jsx";
 import useDeviceDetection from "../hooks/useDeviceDetection.jsx";
 import SceneBoundary from "../components/SceneBoundary.jsx";
-import ContactComposer from "../components/ContactComposer.jsx";
+import CopyEmail from "../components/CopyEmail.jsx";
 
 // Dithered picture that reveals in colour under the cursor (React Bits DitherVeil, ogl).
 const DitherVeil = dynamic(() => import("../components/DitherVeil.jsx"), {
@@ -39,7 +39,7 @@ const PROFILE_NAME = "Vedant Khare";
 const PROFILE_IMAGE_SRC = "/newimages/vedant-profile.jpg";
 const BADGE_IMAGE_SRC = "/newimages/vedant-badge.webp";
 // Original illustration (desert at dusk, two moons, a lone wanderer); swap freely.
-const CONTACT_SCENE_SRC = "/newimages/desert-dusk.webp";
+const CONTACT_SCENE_SRC = "/newimages/chrome-head.jpg";
 const PROFILE_MARQUEE_COUNT = 7;
 const SOFT_CARD_CLASS =
   "relative overflow-hidden rounded-[30px] border border-[#d4d7cf] bg-[#f6f7f1] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_10px_28px_rgba(121,126,112,0.12)]";
@@ -139,10 +139,10 @@ const ProfileTickerRow = memo(function ProfileTickerRow({
 const contactScenePhoto = (
   <Image
     src={CONTACT_SCENE_SRC}
-    alt="Illustration of a desert at dusk under two moons"
+    alt="Reflective chrome head with iridescent highlights"
     fill
     sizes="(max-width: 768px) 100vw, (max-width: 1280px) 45vw, 30vw"
-    className="object-cover"
+    className="object-contain"
   />
 );
 
@@ -161,7 +161,7 @@ const profilePhoto = (
 // Plain card shown before the holo card mounts, when heavy visuals are off, or if it fails.
 const holoCardStatic = (width) => (
   <div
-    className="relative overflow-hidden rounded-[14px] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+    className="relative max-w-full overflow-hidden rounded-[14px] shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
     style={{ width, aspectRatio: "731 / 1024" }}
   >
     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -194,14 +194,13 @@ const About = ({ disableHeavyVisuals = false }) => {
     margin: "260px 0px",
   });
   const shouldRenderHoloCard = !disableHeavyVisuals && isHoloCardNear;
-  const holoCardWidth = isMobile ? 158 : 214;
+  const holoCardWidth = isMobile ? 172 : 232;
 
   return (
     <section
       className={cn(
         "c-space",
         "bg-[#FEFFFC]",
-        spacing.section.marginTop,
         spacing.section.paddingY,
       )}
       id="about"
@@ -234,6 +233,7 @@ const About = ({ disableHeavyVisuals = false }) => {
           >
             <div
               ref={lanyardRef}
+              data-print-poster={PROFILE_IMAGE_SRC}
               // grows into whatever height the grid row gives the card, so the
               // badge fills the space instead of leaving a gap under the text
               className="relative w-full min-h-[300px] sm:min-h-[340px] flex-1"
@@ -315,6 +315,7 @@ const About = ({ disableHeavyVisuals = false }) => {
             <div className="absolute inset-0 bg-gradient-to-br from-[#f7efe6]/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <Image
               src="/newimages/cherry.png"
+              data-print-src="/newimages/cherry.png"
               alt="Cherry blossom illustration"
               width={960}
               height={640}
@@ -357,24 +358,33 @@ const About = ({ disableHeavyVisuals = false }) => {
             <div className="absolute inset-0 bg-gradient-to-br  duration-300" />
             <div
               ref={holoCardRef}
-              className="rounded-3xl w-full h-[240px] sm:h-[326px] flex justify-center items-center bg-black
-            "
+              className="relative aspect-[6/5] w-full overflow-hidden rounded-3xl bg-[#151528]"
             >
-              {!shouldRenderHoloCard ? (
-                holoCardStatic(holoCardWidth)
-              ) : (
-                <SceneBoundary
-                  name="AboutHoloCard"
-                  fallback={holoCardStatic(holoCardWidth)}
-                >
-                  <HoloCard
-                    image={HOLO_CARD_IMAGE_SRC}
-                    alt={HOLO_CARD_ALT}
-                    preset="bursts"
-                    width={holoCardWidth}
-                  />
-                </SceneBoundary>
-              )}
+              <Image
+                src="/newimages/moonlit-card-stage.webp"
+                data-print-src="/newimages/moonlit-card-stage.webp"
+                alt=""
+                fill
+                sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
+                className="pointer-events-none object-cover"
+              />
+              <div data-print-card={HOLO_CARD_IMAGE_SRC} className="absolute bottom-[24%] left-1/2 flex w-[42%] -translate-x-1/2 justify-center">
+                {!shouldRenderHoloCard ? (
+                  holoCardStatic(holoCardWidth)
+                ) : (
+                  <SceneBoundary
+                    name="AboutHoloCard"
+                    fallback={holoCardStatic(holoCardWidth)}
+                  >
+                    <HoloCard
+                      image={HOLO_CARD_IMAGE_SRC}
+                      alt={HOLO_CARD_ALT}
+                      preset="bursts"
+                      width={holoCardWidth}
+                    />
+                  </SceneBoundary>
+                )}
+              </div>
             </div>
             <div className="relative p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -459,7 +469,7 @@ const About = ({ disableHeavyVisuals = false }) => {
         >
           <div
             className={cn(
-              "group",
+              "group flex flex-col",
               FIXED_SIZE_CARD_CLASS,
               SOFT_CARD_CLASS,
               "transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_16px_34px_rgba(121,126,112,0.16)]",
@@ -469,40 +479,18 @@ const About = ({ disableHeavyVisuals = false }) => {
             <div className="absolute inset-0 bg-gradient-to-br from-[#e9f4ea]/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div
               ref={contactSceneRef}
-              className="relative w-full h-[220px] sm:h-[250px] md:h-[276px] bg-[#1a0e14]"
+              className="relative w-full min-h-[220px] flex-1 bg-[#120f17]"
             >
               {shouldRenderDither ? (
                 <SceneBoundary name="AboutDitherVeil" fallback={contactScenePhoto}>
-                  <DitherVeil
-                    src={CONTACT_SCENE_SRC}
-                    fit="cover"
-                    pattern="floyd"
-                    pixelSize={2}
-                    inkColor="#1a0e14"
-                    paperColor="#f6e6c8"
-                    contrast={1.1}
-                    brightness={0.14}
-                    revealRadius={110}
-                    softness={0.6}
-                    linger={1.2}
-                    rim={0.25}
-                    rimColor="#f2a65a"
-                    wander
-                    clickBurst
-                  />
+                  <DitherVeil src={CONTACT_SCENE_SRC} />
                 </SceneBoundary>
               ) : (
                 contactScenePhoto
               )}
             </div>
-            <div className={cn("space-y-4 relative p-6")}>
-              <div className="flex items-center justify-center gap-2">
-                <Mail className="w-5 h-5 text-green-500" />
-                <p className="text-center font-semibold text-[#2c2f2a]">
-                  Contact me
-                </p>
-              </div>
-              <ContactComposer
+            <div className="relative p-3 sm:p-4">
+              <CopyEmail
                 email={EMAIL_ADDRESS}
                 copyToClipboard={copyToClipboard}
               />

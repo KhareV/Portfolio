@@ -485,3 +485,59 @@ body {
     animation-play-state: paused;
   }
 }
+
+/* Give translucent browser chrome a stable root surface during the paper sequence. */
+html.paper-in-view {
+  background-color: #232322;
+  overscroll-behavior-y: none;
+}
+
+.paper-home-sequence {
+  overflow-anchor: none;
+}
+
+.paper-home-sequence[data-paper-ready] > #hero {
+  position: sticky;
+  top: min(0px, calc(100dvh - var(--paper-hero-height)));
+}
+
+/* The unfolding sheet is About's entrance. Show its live cards at the
+   settled position and brightness as the paper uncovers them. */
+#about[data-paper-arrived] > h2,
+#about[data-paper-arrived] > h2 + div > div {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* The live page sits in front of the room as a single, continuous sheet. */
+.pass-about[data-holds-paper] {
+  height: var(--paper-about-height);
+}
+#about[data-paper-front] {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 100%;
+  z-index: 13;
+}
+.paper-in-view #about:not([data-paper-front]) {
+  visibility: hidden;
+}
+
+.paper-room {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  z-index: 12;
+  visibility: hidden;
+  pointer-events: none;
+}
+.paper-room[data-visible] { visibility: visible; }
+#hero[data-paper-front], #about[data-paper-front] {
+  z-index: 13;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+#about[data-paper-front] {
+  clip-path: inset(0 0 max(0px, calc(100% - 100dvh)) 0);
+}

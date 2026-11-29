@@ -53,7 +53,14 @@ const Contact = () => {
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const isSuccessAlert = alert.type === "success";
-  const shouldRenderLiveBackground = isSectionInView && !disableHeavyVisuals;
+  const [captured, setCaptured] = useState(false);
+  useEffect(() => {
+    const section = sectionRef.current;
+    const onCapture = event => setCaptured(event.detail);
+    section.addEventListener("contact-captured", onCapture);
+    return () => section.removeEventListener("contact-captured", onCapture);
+  }, []);
+  const shouldRenderLiveBackground = isSectionInView && !captured && !disableHeavyVisuals;
 
   const hasEmailValue = form.email.trim().length > 0;
   const showEmailValidation = hasEmailValue && !isValidEmail(form.email);
