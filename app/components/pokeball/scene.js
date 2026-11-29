@@ -3,6 +3,7 @@ import { createBall } from "./ball";
 import { createBackdrop } from "./backdrop";
 import { contactPrint, createCapture } from "./capture";
 import { BEATS, createTrainer, loadTrainer } from "./trainer";
+import { createFrameGovernor } from "../../lib/frameGovernor";
 
 export const clamp = (n) => Math.min(1, Math.max(0, n));
 export const ramp = (a, b, p) => clamp((p - a) / (b - a));
@@ -78,6 +79,11 @@ export async function prepareScene(canvas, bubble) {
     captureY = 0,
     captureRadius = 1,
     line = "";
+  let basePixelRatio = 1;
+  const governor = createFrameGovernor((scale) => {
+    renderer.setPixelRatio(basePixelRatio * scale);
+    renderer.setSize(w, h, false);
+  });
   function resize(width, height, contact) {
     w = width;
     h = height;
@@ -85,7 +91,8 @@ export async function prepareScene(canvas, bubble) {
     camera.right = w;
     camera.top = h;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.35 : 1.6));
+    basePixelRatio = Math.min(devicePixelRatio, compact ? 1.35 : 1.6);
+    renderer.setPixelRatio(basePixelRatio * governor.scale);
     renderer.setSize(w, h, false);
     sky.uniforms.aspect.value = w / h;
     capture.uniforms.size.value.set(w, h);
@@ -122,6 +129,7 @@ export async function prepareScene(canvas, bubble) {
   const rimPoint = new T.Vector3(),
     emission = new T.Vector2();
   function draw(p) {
+    governor.tick();
     const talk = ease(0.33, 0.348, p) * (1 - ease(0.404, 0.424, p));
     const spoken = ramp(0.34, 0.377, p);
     const syllables = spoken < 1 ? words.length * spoken : 0;
@@ -230,6 +238,7 @@ export async function prepareScene(canvas, bubble) {
     return spinTurn.setFromAxisAngle(spinAxis, travel * TAU * 1.35);
   }
   function dispose() {
+    governor.dispose();
     const materials = new Set(),
       geometries = new Set();
     const skeletons = new Set(),
