@@ -15,21 +15,17 @@ const nextConfig = {
     minimumCacheTTL: 604800,
   },
   poweredByHeader: false,
-  // RGBE .hdr is served as application/octet-stream, which neither `next start`
-  // nor Vercel compresses. The bytes are unchanged; a compressible type lets the
-  // server gzip/brotli it on the wire (~1.64 MB -> ~1.3 MB). The loader reads it
-  // as an ArrayBuffer, so the declared type does not affect decoding.
+  // Pin the workspace root to this project. A stray lockfile in a parent
+  // directory otherwise makes Next infer that parent as the root.
+  outputFileTracingRoot: import.meta.dirname,
+  turbopack: { root: import.meta.dirname },
   async headers() {
     return [
-      {
-        source: "/hdri/:file*",
-        headers: [{ key: "Content-Type", value: "text/plain" }],
-      },
       // Static scene assets (models, textures, film, fonts) are re-checked on
       // every visit by default (max-age=0). Their names are stable rather than
       // hashed, so cache them for a week and refresh in the background after.
       {
-        source: "/:dir(archive|assets|cocoon|draco|dusk|hdri|models|newimages|paper|planet|pokeball|textures)/:path*",
+        source: "/:dir(archive|assets|cocoon|draco|dusk|models|newimages|paper|pokeball|textures)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }],
       },
     ];
