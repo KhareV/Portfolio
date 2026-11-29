@@ -13,7 +13,13 @@ import {
 } from "./chatValidation.js";
 
 export const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
-export const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+// gpt-oss reasons before it answers. Low effort keeps replies near a second,
+// and the reasoning text is not returned, so it never reaches max_tokens' share.
+const reasoningOptions = (model) =>
+  /^openai\/gpt-oss/.test(model)
+    ? { reasoning_effort: "low", include_reasoning: false }
+    : {};
 export const GROQ_TIMEOUT_MS = 15000;
 export const CHAT_SOURCE_HEADER = "x-chat-source";
 
@@ -26,8 +32,14 @@ export const escapeHtml = (input) => {
     .replace(/'/g, "&#039;");
 };
 
+// The model writes light Markdown. Escape first, then turn the few marks it
+// uses (bold, bullets, headings) into tags, so no model text becomes markup.
 export const formatAnswer = (answer) => {
-  const safeText = escapeHtml(String(answer).trim());
+  const safeText = escapeHtml(String(answer).trim())
+    .replace(/^#{1,6}\s+(.+)$/gm, "<strong>$1</strong>")
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/gm, "$1<em>$2</em>")
+    .replace(/^\s*[-*]\s+/gm, "• ");
   return `<div class="leading-relaxed">${safeText.replace(/\n/g, "<br>")}</div>`;
 };
 
@@ -99,6 +111,7 @@ export const createChatHandler = ({
         model,
         temperature: 0.6,
         max_tokens: 800,
+        ...reasoningOptions(model),
         messages: [
           {
             role: "system",

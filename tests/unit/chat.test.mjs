@@ -315,3 +315,33 @@ test("handler: unexpected internal error -> 500 without internal details", async
   const text = await res.text();
   assert.equal(text, JSON.stringify({ error: CHAT_ERRORS.internal }));
 });
+
+test("handler: gpt-oss models ask for low-effort reasoning and no reasoning text", async () => {
+  let sent;
+  const handler = createChatHandler({
+    apiKey: FAKE_KEY,
+    model: "openai/gpt-oss-120b",
+    getPrompt: () => "SYSTEM",
+    logger: silentLogger,
+    fetchImpl: async (url, init) => {
+      sent = JSON.parse(init.body);
+      return okGroq("hi");
+    },
+  });
+  const res = await handler(post('{"question":"hello"}'));
+  assert.equal(res.status, 200);
+  assert.equal(sent.model, "openai/gpt-oss-120b");
+  assert.equal(sent.reasoning_effort, "low");
+  assert.equal(sent.include_reasoning, false);
+});
+
+test("formatAnswer: light Markdown becomes tags, raw HTML stays escaped", () => {
+  assert.equal(
+    formatAnswer("## Projects\n- **MedWE** <i>x</i>\n* Imaginify"),
+    '<div class="leading-relaxed"><strong>Projects</strong><br>• <strong>MedWE</strong> &lt;i&gt;x&lt;/i&gt;<br>• Imaginify</div>',
+  );
+  assert.equal(
+    formatAnswer("*No further details.* 2*3*4"),
+    '<div class="leading-relaxed"><em>No further details.</em> 2*3*4</div>',
+  );
+});
