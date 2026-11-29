@@ -31,7 +31,10 @@ export default function ExperienceBridge({ contact, experience }) {
       h = 1,
       cachedWidth = 0,
       cachedHeight = 0,
-      cachedContactHeight = 0;
+      cachedContactHeight = 0,
+      spineX = 0,
+      spineY = 0,
+      runway = 0;
     let contactEl = null,
       work = null,
       printDirty = true;
@@ -76,10 +79,17 @@ export default function ExperienceBridge({ contact, experience }) {
         // Someone already passed Contact while assets loaded. Add distance only on a future approach.
         if (y > start + 1 || motion.matches) return;
         enabled = true;
-        root.style.setProperty("--poke-run", distance - h + "px");
+        root.style.setProperty("--poke-run", runway + "px");
         root.dataset.ready = "";
       }
-      const p = Math.max(0, Math.min(1, (y - start) / distance));
+      // Native scroll offsets can be rounded while section bounds are fractional.
+      const travelled = y - start;
+      const p =
+        travelled <= 0.5
+          ? 0
+          : travelled >= distance - 0.5
+            ? 1
+            : travelled / distance;
       if (p === last) return;
       last = p;
       const active = p > 0 && p < 1;
@@ -91,49 +101,39 @@ export default function ExperienceBridge({ contact, experience }) {
           new CustomEvent("contact-captured", { detail: captured }),
         );
       }
-      landing.style.visibility = active && p < 0.836 ? "hidden" : "";
+      landing.style.visibility = active && p < 0.847 ? "hidden" : "";
       contactSlot.inert = active && p > 0.008;
       landing.inert = active && p < 0.994;
       if (p > 0.58 && !prepared) {
         prepared = true;
         work.dispatchEvent(new Event("prepare-experience"));
       }
-      if (p >= 0.836 && p < 1) {
-        const open = smooth(0.836, 0.995, p),
-          ink = smooth(0.863, 0.938, p);
-        root.dataset.project = "";
-        const scale = 0.035 + 0.965 * open;
-        const spread = smooth(0.838, 0.908, p);
-        const tx = w * ((w < h ? -0.22 : -0.26) + 0.36 * spread) * (1 - open);
-        const ty = -(start + distance - y) + h * 0.046 * (1 - open);
-        page.style.transform =
-          "translate3d(" +
-          tx +
-          "px," +
-          ty +
-          "px,0) perspective(" +
-          Math.max(w, h) +
-          "px) rotateY(" +
-          -18 * (1 - open) +
-          "deg) rotateZ(" +
-          -3 * (1 - open) +
-          "deg) scale(" +
-          scale +
-          ")";
-        page.style.opacity = smooth(0.836, 0.864, p);
-        page.style.setProperty("--poke-ink", ink);
-        page.style.setProperty("--poke-light", 1 - open);
-        page.style.setProperty("--poke-radius", 18 * (1 - open) + "px");
-      } else {
-        root.removeAttribute("data-project");
-        page.removeAttribute("style");
-      }
       if (active) {
         try {
           scene.draw(p);
         } catch {
           fail();
+          return;
         }
+      }
+      if (p >= 0.847 && p < 1) {
+        const open = smooth(0.847, 0.993, p);
+        const ink = smooth(0.886, 0.958, p);
+        root.dataset.project = "";
+        const scale = 0.16 + 0.84 * open;
+        const { x: ox, y: oy } = scene.emission;
+        const lift = Math.sin(open * Math.PI);
+        const tx = (ox - spineX) * (1 - open) + w * 0.12 * lift;
+        const ty =
+          y - start - distance + (oy - spineY) * (1 - open) - h * 0.09 * lift;
+        page.style.transform = `translate3d(${tx}px,${ty}px,0) perspective(${Math.max(w, h)}px) rotateY(${-13 * (1 - open)}deg) rotateZ(${-4 * (1 - open)}deg) scale(${scale})`;
+        page.style.opacity = smooth(0.847, 0.868, p);
+        page.style.setProperty("--poke-ink", ink);
+        page.style.setProperty("--poke-paper", smooth(0.879, 0.969, p));
+        page.style.setProperty("--poke-light", 1 - open);
+      } else {
+        root.removeAttribute("data-project");
+        page.removeAttribute("style");
       }
     }
     const schedule = () => {
@@ -147,10 +147,30 @@ export default function ExperienceBridge({ contact, experience }) {
       const ch = contactSlot.offsetHeight;
       start =
         root.getBoundingClientRect().top + window.scrollY + Math.max(0, ch - h);
+      // offsetParent coordinates remain in layout space even while the live
+      // Experience page is scaled and rotated during a resize or reverse seek.
+      const bar = work.querySelector(".work-content_bar");
+      if (bar) {
+        const layoutOrigin = (el) => {
+          let x = 0,
+            y = 0;
+          for (let node = el; node; node = node.offsetParent) {
+            x += node.offsetLeft;
+            y += node.offsetTop;
+          }
+          return [x, y];
+        };
+        const [bx, by] = layoutOrigin(bar),
+          [px, py] = layoutOrigin(page);
+        spineX = bx - px + bar.offsetWidth / 2;
+        spineY = by - py;
+        root.style.setProperty("--poke-pivot", spineX + "px " + spineY + "px");
+      }
       distance = Math.round(h * (w < h ? 3.7 : 4.2));
+      runway = distance - Math.min(ch, h);
       root.style.setProperty("--poke-height", h + "px");
       root.style.setProperty("--poke-contact-top", Math.min(0, h - ch) + "px");
-      if (enabled) root.style.setProperty("--poke-run", distance - h + "px");
+      if (enabled) root.style.setProperty("--poke-run", runway + "px");
       if (
         printDirty ||
         w !== cachedWidth ||

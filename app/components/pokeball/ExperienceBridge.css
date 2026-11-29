@@ -65,10 +65,9 @@
   z-index: 3;
 }
 .poke-bridge[data-project] .poke-page {
-  transform-origin: 50% calc(var(--poke-height) * 0.5);
-  clip-path: inset(
-    0 0 max(0px, calc(100% - var(--poke-height))) 0 round var(--poke-radius)
-  );
+  transform-origin: var(--poke-pivot);
+  background: rgb(254 255 252 / var(--poke-paper));
+  clip-path: inset(0 0 max(0px, calc(100% - var(--poke-height))) 0);
   pointer-events: none;
 }
 .poke-bridge[data-ready] #work,
@@ -88,24 +87,32 @@
   opacity: var(--poke-ink) !important;
 }
 .poke-bridge[data-project] .work-content_container {
-  border-color: rgb(94 222 239 / var(--poke-light));
+  transition: none;
 }
-.poke-bridge[data-project] .poke-page::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--poke-height);
-  pointer-events: none;
-  box-shadow: inset 0 0 5vw 1vw #9ffaff;
-  opacity: var(--poke-light);
+.poke-bridge[data-project] .work-content_bar {
+  background: color-mix(
+    in srgb,
+    #a6fdff calc(100% * var(--poke-light)),
+    #d8dfcd
+  );
 }
-@media (max-aspect-ratio: 88/100) {
-  .poke-dialogue::before {
-    left: auto;
-    right: -8px;
-    top: 26px;
-    transform: rotate(-145deg);
+.poke-bridge[data-project] .work-content {
+  background-color: rgb(248 250 244 / var(--poke-paper));
+  border-color: rgb(217 223 209 / var(--poke-paper));
+  box-shadow: 0 12px 28px rgb(63 86 42 / calc(0.08 * var(--poke-paper)));
+}
+.poke-bridge[data-project] .work-content_logo {
+  opacity: var(--poke-ink);
+}
+.poke-dialogue[data-side="below"]::before {
+  left: 16px;
+  top: -8px;
+  transform: rotate(132deg) skew(18deg);
+}
+
+@media (max-width: 639px) {
+  .poke-page #work {
+    margin-block-start: max(5rem, calc(env(safe-area-inset-top) + 4.75rem));
+    scroll-margin-block-start: 5rem;
   }
 }
