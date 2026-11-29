@@ -2,8 +2,10 @@ import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { dressHands } from "./gloves";
 import { createRig } from "./rig";
+import { celShade } from "./shading";
 import {
   COIL,
+  COIL_DEEP,
   DRAW,
   FINISH,
   HOLD,
@@ -41,7 +43,7 @@ const keys = [
   [0.546, SWING, (t) => t, 0.12, -0.13],
   [0.569, REACH, (t) => t, 0.17, -0.16],
   [0.592, COIL, out, 0.22, -0.19],
-  [0.61, COIL, smooth, 0.22, -0.19],
+  [0.61, COIL_DEEP, smooth, 0.25, -0.2],
   [0.63, OVERHAND, into, -0.04, -0.14],
   [0.655, THROW, out, -0.2, -0.18],
   [0.682, FINISH, smooth, -0.28, -0.23],
@@ -172,6 +174,7 @@ export function createTrainer(gltf, ball) {
   // Keep the game backpack in its authored hierarchy; omit it in this shot.
   model.getObjectByName("Object_7").visible = false;
   dressHands(model);
+  const cel = celShade(model);
   const rig = createRig(model);
   const socket = rig.bones.REffBall;
   const grip = new T.Object3D();
@@ -433,10 +436,14 @@ export function createTrainer(gltf, ball) {
       .multiply(releaseQuat)
       .multiply(releaseSpin.setFromAxisAngle(up, 2.25));
   }
+  const chestBone = rig.bones.Spine1;
   return {
     scene,
     camera,
     mouth,
+    model,
+    cel,
+    chest: (out) => chestBone.getWorldPosition(out),
     update,
     resize,
     compose,
