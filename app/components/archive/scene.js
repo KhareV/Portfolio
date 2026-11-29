@@ -321,9 +321,7 @@ export async function createDesk(root,projects,initial,commit,fail){
     dusk.room({w,h,q,ambient,time,f,cut,
       lampAt:dusk.lamp?project(v3(-2.85,-2.12,-.95),lampAt):null,
       glowAt:project(v3(0,-2.12,1.05),glowAt)});
-    // The rules are scaled to 0 until written: take their width from layout, not from the transformed box.
-    const fields=S.fan>0 && contactNode?Array.from(contactNode.querySelectorAll('.spectral-rule'),r=>{const b=r.getBoundingClientRect();return {left:b.left,top:b.top,width:r.offsetWidth}}):null;
-    const overlay=dusk.void({camera,w,h,time,f,fields});
+    const overlay=dusk.void({camera,w,h,time,f});
     hostCanvas(q>=.44 && q<1);
     if(q>0 && q<1)contactVars(S);else contactVars(null);
     veil(q>0 && q<.8);
