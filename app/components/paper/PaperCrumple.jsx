@@ -56,18 +56,36 @@ export default function PaperCrumple() {
         : window.setTimeout(mount, 0);
     }
 
+    // Two Home → About transitions share this staging: the Volley (default)
+    // and the paper toss into the bin (/?transition=paper). If the Volley's
+    // assets fail to load, the paper transition takes its place.
+    const variant = new URLSearchParams(window.location.search).get("transition") === "paper" ? "paper" : "volley";
+    async function preparePaper(edition) {
+      const [{ mountRoom }, path, studio, steel, ink, aboutPrint] = await Promise.all([
+        import("./paperRoom"), loadFoldPath(controller.signal),
+        loadImage("/newimages/lake-atelier.webp"), loadImage("/paper/brushed-steel.png"),
+        loadImage(`/paper/home-ink-${edition}.webp`), loadImage(`/paper/about-${edition}.webp`),
+      ]);
+      return { mountRoom, path, studio, steel, ink, aboutPrint };
+    }
+    async function prepareVolley(edition) {
+      const [{ mountRoom }, { loadPlayer }, path, ink, aboutPrint] = await Promise.all([
+        import("../volley/volleyRoom"), import("../volley/load"), loadFoldPath(controller.signal),
+        loadImage(`/paper/home-ink-${edition}.webp`), loadImage(`/paper/about-${edition}.webp`),
+      ]);
+      const gltf = await loadPlayer(controller.signal);
+      return { mountRoom, path, ink, aboutPrint, gltf };
+    }
     async function prepare() {
       if (loading || disposed) return;
       loading = true;
       const edition = window.innerWidth >= 1280 ? "wide" : "compact";
       try {
-        const [{ mountRoom }, path, studio, steel, ink, aboutPrint] = await Promise.all([
-          import("./paperRoom"), loadFoldPath(controller.signal),
-          loadImage("/newimages/lake-atelier.webp"), loadImage("/paper/brushed-steel.png"),
-          loadImage(`/paper/home-ink-${edition}.webp`), loadImage(`/paper/about-${edition}.webp`),
-        ]);
+        let next = null;
+        if (variant === "volley") next = await prepareVolley(edition).catch(() => null);
+        if (!next) next = await preparePaper(edition);
         if (disposed) return;
-        assets = { mountRoom, path, studio, steel, ink, aboutPrint };
+        assets = next;
         activate();
       } catch {
         stop();

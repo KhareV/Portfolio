@@ -21,12 +21,12 @@ const _e = new T.Euler(),
   _p = new T.Quaternion(),
   _target = new T.Vector3();
 
-export function createRig(model) {
+export function createRig(model, keyOf = (name) => name.replace(/_\d+$/, "")) {
   model.updateMatrixWorld(true);
   const modelInverse = model.getWorldQuaternion(new T.Quaternion()).invert();
   const bones = {};
   model.traverse((o) => {
-    if (o.isBone) bones[o.name.replace(/_\d+$/, "")] = o;
+    if (o.isBone) bones[keyOf(o.name)] = o;
   });
   const order = [];
   const info = new Map();
