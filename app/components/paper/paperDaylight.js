@@ -56,6 +56,7 @@ function preset(name) {
 
 export const daylightFragment = /* glsl */ `
   uniform sampler2D map;
+  uniform float focus;
   uniform vec2 repeat;
   uniform vec2 offset;
   uniform float uExposure, uSunKeep, uSaturation, uOutExposure, uSkyMix, uLamp, uVillage, uHaze;
@@ -64,7 +65,7 @@ export const daylightFragment = /* glsl */ `
   const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   void main() {
     vec2 uv = vUv * repeat + offset;
-    vec3 c = pow(texture2D(map, uv).rgb, vec3(1.0 / 2.2));
+    vec3 c = pow(texture2D(map, uv, 2.7 * focus).rgb, vec3(1.0 / 2.2));
     vec2 p = vec2(uv.x, 1.0 - uv.y); // photograph coordinates, y down
     float L = dot(c, W);
 
@@ -100,6 +101,8 @@ export const daylightFragment = /* glsl */ `
     color += uVillage * town * smoothstep(0.7, 0.88, L) * sill * vec3(1.0, 0.72, 0.38) * 0.75;
 
     color = mix(color, vec3(dot(color, W) * 0.6 + 0.4), uHaze);
+    float edge = smoothstep(.19, .74, length(vUv - .5));
+    color *= 1. - focus * (.07 + .20 * edge);
     gl_FragColor = vec4(pow(max(color, 0.0), vec3(2.2)), 1.0);
     #include <colorspace_fragment>
   }`;

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { endpaperFragment } from "./endpaper";
+import { createPaperCrane } from "./paperCrane";
 import { furnishStudio } from "./paperStudio";
 import { createDaylight } from "./paperDaylight";
 import { createFrameGovernor } from "../../lib/frameGovernor";
@@ -114,7 +116,10 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   const plateInk = new THREE.Texture(ink);
   plateInk.colorSpace = THREE.SRGBColorSpace;
   plateInk.needsUpdate = true;
-  function makeSheet(image, overlay = false) {
+  const endpaper = new THREE.Texture(assets.endpaper);
+  endpaper.colorSpace = THREE.SRGBColorSpace;
+  endpaper.needsUpdate = true;
+  function makeHomeSheet(image) {
     const texture = new THREE.Texture(image);
     texture.needsUpdate = true;
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -138,7 +143,8 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
         cover: { value: new THREE.Vector2(1, 1) },
         lightMix: lighting,
         roomLight: { value: daylight.paper },
-        stock: { value: new THREE.Color(0xf6ebd6) },
+        endpaper: { value: endpaper },
+        backCrop: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: `
         varying vec2 paperUv;
@@ -157,15 +163,16 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
         uniform vec2 cover;
         uniform float lightMix;
         uniform vec3 roomLight;
-        uniform vec3 stock;
+        ${endpaperFragment}
         void main() {
           vec3 normal = normalize(cross(dFdx(viewPoint), dFdy(viewPoint)));
           float light = 0.60 + 0.62 * max(0., dot(normal, normalize(vec3(-0.55, 0.76, 0.58))));
           vec3 print = texture2D(printMap, (paperUv - 0.5) * cover + 0.5).rgb;
-          ${overlay ? "vec4 ink = texture2D(inkMap, paperUv); print = mix(print, ink.rgb, ink.a);" : ""}
-          vec3 color = gl_FrontFacing ? print : mix(stock, print, 0.12);
+          vec4 ink = texture2D(inkMap, paperUv);
+          print = mix(print, ink.rgb, ink.a);
           // Flat on screen a page matches its section; folded, it is in the room's light.
-          gl_FragColor = vec4(color * mix(1., light, lightMix) * mix(vec3(1.), roomLight, lightMix / .82), 1.);
+          vec3 face = print * mix(1., light, lightMix) * mix(vec3(1.), roomLight, lightMix / .82);
+          gl_FragColor = vec4(gl_FrontFacing ? face : printedBack(paperUv, normal, viewPoint, roomLight), 1.);
           #include <colorspace_fragment>
         }`,
     });
@@ -186,12 +193,15 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     }
     return { sheet, deform, texture, cover: ink.uniforms.cover.value };
   }
-  const home = makeSheet(plate, true);
-  const incoming = makeSheet(aboutPrint);
+  const home = makeHomeSheet(plate);
+  const incoming = createPaperCrane(aboutPrint, endpaper, daylight);
+  const deskShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }));
+  scene.add(incoming.sheet, deskShadow);
   const sequence = root.parentElement;
   const aboutRun = about.closest(".pass-about-run");
   const homeEdge = 0.215;
-  const aboutEdge = 0.735;
+  const aboutEdge = 0.79;
   let heroHeight, pageAspect, travel, start;
   let frame = 0;
   let position = null;
@@ -249,6 +259,11 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     shadow.position.x = bin.position.x - 0.22;
     studio.resize(viewW, viewH);
     updateCover();
+    const printAspect = assets.endpaper.width / assets.endpaper.height;
+    for (const [page, pageHeight] of [[home.sheet, heroHeight], [incoming.sheet, height]]) {
+      const ratio = width / pageHeight / printAspect;
+      page.material.uniforms.backCrop.value.set(Math.min(1, ratio), Math.min(1, 1 / ratio));
+    }
     basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1500000 / (width * height)));
     renderer.setPixelRatio(basePixelRatio * governor.scale);
     renderer.setSize(width, height, false);
@@ -275,23 +290,34 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     home.sheet.visible = p >= homeEdge && toss < 1;
     if (home.sheet.visible) home.deform(fold);
 
-    const rise = ease(p, 0.47, 0.69);
-    const open = ease(p, 0.54, aboutEdge);
-    const fill = ease(p, aboutEdge - 0.035, 0.985);
-    const frontZ = mix(studio.origin.z, 1.5, rise);
-    const depth = (9 - frontZ) / 9;
-    const aboutSize = mix(mix(flight, viewW * 0.48, open), viewW, fill) * depth;
-    incoming.sheet.scale.set(aboutSize, aboutSize * mix(1, height / width, open), aboutSize);
-    // Finish on the viewport centre. At full size the page edges and viewport
-    // edges coincide, including when the browser scrolls asynchronously.
-    const approachY = -viewH * .07 * (1 - fill);
-    incoming.sheet.position.set(studio.origin.x * (1 - rise),
-      mix(studio.origin.y, approachY * depth, rise) + 0.85 * Math.sin(Math.PI * rise), frontZ);
-    incoming.sheet.rotation.set(0.9 * (1 - rise),
-      -Math.PI * (1 - ease(p, aboutEdge - 0.115, aboutEdge + 0.115)),
-      0.52 * (1 - rise));
+    // The folded About sheet is perched on the desk. As Home drops into the
+    // basket it takes off in the other direction, banks, then opens edge-on.
+    const rise = ease(p, .43, .69);
+    const open = ease(p, .635, aboutEdge);
+    const fill = ease(p, aboutEdge - .025, .985);
+    const arc = Math.sin(Math.PI * rise);
+    deskShadow.visible = rise < .52;
+    if (deskShadow.visible) {
+      deskShadow.position.copy(studio.origin);
+      deskShadow.position.y -= .065;
+      deskShadow.position.z -= .10;
+      deskShadow.scale.set(.54 + rise, .08 + rise * .24, 1);
+      deskShadow.material.opacity = .68 * (1 - ease(rise, 0, .52));
+    }
+    const zCrane = mix(studio.origin.z, 1.5, rise);
+    const depth = (9 - zCrane) / 9;
+    const wingSpan = Math.min(viewW * .37, viewH * .61);
+    const size = mix(mix(mix(.38, wingSpan, rise), viewW * .53, open), viewW, fill) * depth;
+    incoming.sheet.scale.set(size, size * mix(1, height / width, open), size);
+    incoming.sheet.position.set(studio.origin.x * (1 - rise) + viewW * .13 * arc,
+      mix(studio.origin.y, -viewH * .055 * depth * (1 - fill), rise) + viewH * .155 * arc, zCrane);
+    const turn = -Math.PI * (1 - ease(p, aboutEdge - .085, aboutEdge + .085));
+    incoming.sheet.rotation.set(mix(.12 + .32 * rise, 0, open),
+      mix(.5 - .92 * rise, turn, open), mix(.12 - .29 * arc, 0, open));
+    incoming.uniforms.stroke.value = -.60 + .98 * Math.sin(rise * Math.PI * 2.7) * (1 - open);
+    incoming.uniforms.opening.value = open;
     incoming.sheet.visible = p < aboutEdge;
-    if (incoming.sheet.visible) incoming.deform(1 - open);
+    studio.focus.value = ease(p, .43, .60) * (1 - ease(p, .68, aboutEdge));
   }
 
   function paint() {
@@ -354,6 +380,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   // Upload both fold textures and compile both shaders before they are needed.
   for (const face of [home, incoming]) renderer.initTexture(face.texture);
   renderer.initTexture(plateInk);
+  renderer.initTexture(endpaper);
   renderer.compile(scene, camera);
   requestPaint();
 
@@ -403,7 +430,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
       if (object.material) resources.add(object.material);
     });
     resources.forEach(resource => resource.dispose());
-    for (const texture of [shadowMap, home.texture, incoming.texture, plateInk, studio.vista, matcap]) texture.dispose();
+    for (const texture of [shadowMap, home.texture, incoming.texture, plateInk, studio.vista, matcap, endpaper]) texture.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
