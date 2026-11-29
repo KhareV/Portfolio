@@ -1,10 +1,6 @@
 import * as THREE from "three";
 
-// The atelier photograph is an afternoon. The room follows the hero's phase by
-// relighting that one photograph in its background shader, so no extra images
-// are fetched: morning is cool and soft, evening goes golden as the desk lamp
-// comes on, and night is moonlit through the arch with the lamp lighting the
-// desk and a few windows lit across the lake.
+// Grade the window, paper lantern and room separately in photograph coordinates.
 const PHASES = {
   // tint, outTint, bin and paper multiply (bin and paper in linear light).
   morning: {
@@ -12,28 +8,28 @@ const PHASES = {
     outTint: [0.93, 0.98, 1.06], outExposure: 1.04,
     skyTop: "#9cc0e4", skyBottom: "#f3dccb", skyMix: 0.55,
     lamp: 0, village: 0, haze: 0.08,
-    bin: [0.97, 0.99, 1.03], paper: [0.98, 0.99, 1.02],
+    bin: [0.64, 0.51, 0.38], paper: [0.98, 0.99, 1.02],
   },
   afternoon: {
     exposure: 1, tint: [1, 1, 1], sunKeep: 1, saturation: 1,
     outTint: [1, 1, 1], outExposure: 1,
     skyTop: "#8fb8e0", skyBottom: "#d8e6f0", skyMix: 0,
     lamp: 0, village: 0, haze: 0,
-    bin: [1, 1, 1], paper: [1, 1, 1],
+    bin: [0.66, 0.48, 0.30], paper: [1, 1, 1],
   },
   evening: {
     exposure: 0.8, tint: [1.12, 0.88, 0.68], sunKeep: 0.92, saturation: 1.06,
     outTint: [1.08, 0.8, 0.66], outExposure: 0.84,
     skyTop: "#42507f", skyBottom: "#f39a62", skyMix: 0.85,
     lamp: 0.5, village: 0.35, haze: 0.05,
-    bin: [1.05, 0.78, 0.56], paper: [1.05, 0.86, 0.68],
+    bin: [0.77, 0.48, 0.26], paper: [1.05, 0.86, 0.68],
   },
   night: {
-    exposure: 0.36, tint: [0.66, 0.72, 0.98], sunKeep: 0.04, saturation: 0.55,
-    outTint: [0.42, 0.55, 0.86], outExposure: 0.44,
+    exposure: 0.55, tint: [0.69, 0.81, 1.04], sunKeep: 0.04, saturation: 0.55,
+    outTint: [0.57, 0.77, 1.15], outExposure: 0.57,
     skyTop: "#060d1f", skyBottom: "#1c2b4b", skyMix: 0.95,
     lamp: 1, village: 1, haze: 0,
-    bin: [0.17, 0.19, 0.28], paper: [0.42, 0.4, 0.46],
+    bin: [0.21, 0.19, 0.17], paper: [0.42, 0.4, 0.46],
   },
 };
 
@@ -65,41 +61,41 @@ export const daylightFragment = /* glsl */ `
   const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   void main() {
     vec2 uv = vUv * repeat + offset;
-    vec3 c = pow(texture2D(map, uv, 2.7 * focus).rgb, vec3(1.0 / 2.2));
-    vec2 p = vec2(uv.x, 1.0 - uv.y); // photograph coordinates, y down
-    float L = dot(c, W);
+    vec2 p = vec2(uv.x, 1. - uv.y);
+    vec2 windowPos = (p - vec2(.282, .395)) * vec2(1.60, 1.);
+    float radius = length(windowPos);
+    float outside = 1. - smoothstep(.333, .345, radius);
 
-    // Through the arch: the terrace, the lake and the sky.
-    float outside = smoothstep(0.062, 0.076, p.x) * (1.0 - smoothstep(0.281, 0.293, p.x)) *
-      (1.0 - smoothstep(0.82, 0.842, p.y));
-    float blue = clamp((c.b - max(c.r, c.g * 0.92)) * 6.0, 0.0, 1.0);
-    float sky = outside * (1.0 - smoothstep(0.13, 0.3, p.y)) * max(blue, smoothstep(0.74, 0.9, L));
-
-    // Without the sun, the dappled patches fall back to the wall's shade.
-    vec3 shade = c * min(1.0, 0.6 / max(L, 1e-3));
+    // The far shore moves a few pixels behind the timber frame during the bank.
+    // Taper the offset inside the opening so the jamb stays registered.
+    float depth = 1. - smoothstep(.24, .338, radius);
+    vec2 shoreUv = uv + vec2(.008, -.0025) * depth * focus;
+    vec3 c = pow(texture2D(map, shoreUv, 1.65 * focus).rgb, vec3(1. / 2.2));
+    float luma = dot(c, W);
+    vec3 shade = c * min(1., .62 / max(luma, .001));
     vec3 room = mix(shade, c, uSunKeep);
     room = mix(vec3(dot(room, W)), room, uSaturation) * uTint * uExposure;
-    vec3 view = mix(vec3(L), c, uSaturation) * uOutTint * uOutExposure;
-    vec3 heavens = mix(uSkyTop, uSkyBottom, smoothstep(0.0, 0.3, p.y)) * (0.78 + 0.3 * L);
-    view = mix(view, heavens, sky * uSkyMix);
+    vec3 view = mix(vec3(luma), c, uSaturation) * uOutTint * uOutExposure;
+    float sky = (1. - smoothstep(.26, .38, p.y)) * smoothstep(.41, .77, luma);
+    vec3 heavens = mix(uSkyTop, uSkyBottom, smoothstep(.06, .37, p.y));
+    view = mix(view, heavens * (.70 + .36 * luma), sky * uSkyMix);
+
+    // A small moon and its broken reflection on the far side of the lake.
+    vec2 skyPoint = vec2(shoreUv.x, 1. - shoreUv.y);
+    vec2 moon = (skyPoint - vec2(.386, .225)) * vec2(1.60, 1.);
+    float d = length(moon);
+    float disc = 1. - smoothstep(.013, .014 + fwidth(d), d);
+    view += vec3(.87, .86, .77) * (disc + .11 * exp(-d * 35.)) * uVillage;
+    float water = smoothstep(.571, .60, p.y) * (1. - smoothstep(.67, .75, p.y));
+    float ripple = .5 + .5 * sin(p.y * 740. + sin(p.x * 140.) * 1.7 + focus * 3.);
+    view += vec3(.59, .70, .73) * exp(-abs(p.x - .377) * 74.) * ripple * water * uVillage * .29;
     vec3 color = mix(room, view, outside);
 
-    // The brass desk lamp: a pool on the desk, a glow up the wall, the bulb.
-    vec2 wall = (p - vec2(0.745, 0.41)) * vec2(1.6, 1.0);
-    vec2 desk = (p - vec2(0.765, 0.585)) * vec2(1.6, 3.4);
-    vec2 bulb = (p - vec2(0.741, 0.438)) * vec2(1.6, 1.0);
-    vec2 spill = (p - vec2(0.74, 0.9)) * vec2(1.6, 4.0);
-    float pool = 0.75 * exp(-dot(wall, wall) / 0.028) + exp(-dot(desk, desk) / 0.018) +
-      0.22 * exp(-dot(spill, spill) / 0.05);
-    vec3 warm = vec3(1.0, 0.7, 0.4);
-    color += uLamp * warm * (shade * pool * 1.35 + 0.9 * exp(-dot(bulb, bulb) / 0.00012));
-
-    // Lit windows across the lake.
-    float town = smoothstep(0.17, 0.2, p.x) * (1.0 - smoothstep(0.28, 0.29, p.x)) *
-      smoothstep(0.29, 0.31, p.y) * (1.0 - smoothstep(0.41, 0.43, p.y));
-    float sill = step(0.5, fract(sin(dot(floor(p * vec2(420.0, 300.0)), vec2(12.9898, 78.233))) * 43758.5453));
-    color += uVillage * town * smoothstep(0.7, 0.88, L) * sill * vec3(1.0, 0.72, 0.38) * 0.75;
-
+    // Preserve the photographed ribbing and place the warm spill behind the lantern.
+    vec2 lantern = (p - vec2(.889, .484)) / vec2(.037, .071);
+    float shell = 1. - smoothstep(.85, 1.08, length(lantern));
+    vec2 pool = (p - vec2(.877, .52)) / vec2(.18, .21);
+    color += uLamp * vec3(1., .70, .40) * (.82 * shell * c.r + .25 * exp(-dot(pool, pool)) * (.18 + c.r));
     color = mix(color, vec3(dot(color, W) * 0.6 + 0.4), uHaze);
     float edge = smoothstep(.19, .74, length(vUv - .5));
     color *= 1. - focus * (.07 + .20 * edge);

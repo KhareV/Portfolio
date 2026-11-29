@@ -9,7 +9,37 @@ import { createFrameGovernor } from "../../lib/frameGovernor";
 const ease = THREE.MathUtils.smootherstep;
 const mix = THREE.MathUtils.lerp;
 
-// A spun steel wastebasket, open at the rim so the descending sheet passes inside.
+// Crossed bamboo strips around the basket, with the original metal edge bindings.
+function bambooWeave() {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 64;
+  const ctx = tile.getContext("2d");
+  ctx.fillStyle = "#584431";
+  ctx.fillRect(0, 0, 64, 64);
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 2; col++) {
+      ctx.save();
+      ctx.translate(col * 32 + 16, row * 32 + 16);
+      if ((row + col) % 2) ctx.rotate(Math.PI / 2);
+      const reed = ctx.createLinearGradient(0, -15, 0, 15);
+      reed.addColorStop(0, "#a4865d");
+      reed.addColorStop(.16, "#e1cca3");
+      reed.addColorStop(.66, "#d4b98b");
+      reed.addColorStop(1, "#967c57");
+      ctx.fillStyle = reed;
+      ctx.fillRect(-16, -15, 32, 30);
+      ctx.fillStyle = "rgba(93, 60, 33, .15)";
+      for (const y of [-8, 1, 7]) ctx.fillRect(-16, y, 32, 1);
+      ctx.restore();
+    }
+  }
+  const map = new THREE.CanvasTexture(tile);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(22, 10);
+  return map;
+}
+
 function wastebasket(matcap, light) {
   const bin = new THREE.Group();
   const steel = new THREE.MeshMatcapMaterial({matcap, side: THREE.DoubleSide});
@@ -26,13 +56,13 @@ function wastebasket(matcap, light) {
     [0.332, 0.09],
     [0.025, 0.09],
   ];
-  const body = new THREE.Mesh(
-    new THREE.LatheGeometry(
-      profile.map(([x, y]) => new THREE.Vector2(x, y)),
-      80,
-    ),
-    steel,
-  );
+  const shell = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 80);
+  const { position, uv } = shell.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i));
+  const woven = steel.clone();
+  woven.color = light;
+  woven.map = bambooWeave();
+  const body = new THREE.Mesh(shell, woven);
   body.castShadow = body.receiveShadow = true;
   bin.add(body);
   for (const [y, radius, tube] of [
@@ -194,7 +224,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     return { sheet, deform, texture, cover: ink.uniforms.cover.value };
   }
   const home = makeHomeSheet(plate);
-  const incoming = createPaperCrane(aboutPrint, endpaper, daylight);
+  const incoming = createPaperCrane(aboutPrint, endpaper, assets.washi, daylight);
   const deskShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }));
   scene.add(incoming.sheet, deskShadow);
@@ -292,10 +322,11 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
 
     // The folded About sheet is perched on the desk. As Home drops into the
     // basket it takes off in the other direction, banks, then opens edge-on.
-    const rise = ease(p, .43, .69);
-    const open = ease(p, .635, aboutEdge);
+    const gather = ease(p, .385, .456) * (1 - ease(p, .456, .515));
+    const rise = ease(p, .45, .705);
+    const open = ease(p, .652, aboutEdge);
     const fill = ease(p, aboutEdge - .025, .985);
-    const arc = Math.sin(Math.PI * rise);
+    const bank = Math.sin(Math.PI * rise);
     deskShadow.visible = rise < .52;
     if (deskShadow.visible) {
       deskShadow.position.copy(studio.origin);
@@ -304,17 +335,27 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
       deskShadow.scale.set(.54 + rise, .08 + rise * .24, 1);
       deskShadow.material.opacity = .68 * (1 - ease(rise, 0, .52));
     }
-    const zCrane = mix(studio.origin.z, 1.5, rise);
+    const zCrane = mix(studio.origin.z, 1.5, rise) + .38 * bank;
     const depth = (9 - zCrane) / 9;
-    const wingSpan = Math.min(viewW * .37, viewH * .61);
+    const wingSpan = Math.min(viewW * .37, viewH * .53);
     const size = mix(mix(mix(.38, wingSpan, rise), viewW * .53, open), viewW, fill) * depth;
     incoming.sheet.scale.set(size, size * mix(1, height / width, open), size);
-    incoming.sheet.position.set(studio.origin.x * (1 - rise) + viewW * .13 * arc,
-      mix(studio.origin.y, -viewH * .055 * depth * (1 - fill), rise) + viewH * .155 * arc, zCrane);
+    incoming.sheet.position.set(studio.origin.x * (1 - rise) - viewW * .18 * depth * bank,
+      mix(studio.origin.y, -viewH * .055 * depth * (1 - fill), rise) +
+      viewH * depth * (.105 * bank - .006 * gather), zCrane);
     const turn = -Math.PI * (1 - ease(p, aboutEdge - .085, aboutEdge + .085));
-    incoming.sheet.rotation.set(mix(.12 + .32 * rise, 0, open),
-      mix(.5 - .92 * rise, turn, open), mix(.12 - .29 * arc, 0, open));
-    incoming.uniforms.stroke.value = -.60 + .98 * Math.sin(rise * Math.PI * 2.7) * (1 - open);
+    incoming.sheet.rotation.set(mix(.13 + .48 * bank + .26 * rise, 0, open),
+      mix(.32 + .75 * bank - 1.08 * rise, turn, open),
+      mix(.08 + .13 * gather - .31 * bank + .09 * rise, 0, open));
+    // Two hinged strokes: the outer panels follow the shoulders through
+    // the launch and recovery, then fan out into a held gliding pose.
+    const shoulder = -.40 - .38 * gather + 1.13 * ease(p, .453, .523)
+      - 1.42 * ease(p, .523, .592) + .94 * ease(p, .592, .662);
+    const wrist = -.16 - .21 * gather + .70 * ease(p, .473, .542)
+      - .92 * ease(p, .542, .615) + .46 * ease(p, .615, .677);
+    incoming.uniforms.stroke.value = shoulder * (1 - open);
+    incoming.uniforms.wrist.value = wrist * (1 - open);
+    incoming.uniforms.bow.value = .16 * gather - .11 * bank;
     incoming.uniforms.opening.value = open;
     incoming.sheet.visible = p < aboutEdge;
     studio.focus.value = ease(p, .43, .60) * (1 - ease(p, .68, aboutEdge));
@@ -381,6 +422,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   for (const face of [home, incoming]) renderer.initTexture(face.texture);
   renderer.initTexture(plateInk);
   renderer.initTexture(endpaper);
+  renderer.initTexture(incoming.washi);
   renderer.compile(scene, camera);
   requestPaint();
 
@@ -427,10 +469,13 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     const resources = new Set();
     scene.traverse(object => {
       if (object.geometry) resources.add(object.geometry);
-      if (object.material) resources.add(object.material);
+      if (object.material) {
+        resources.add(object.material);
+        if (object.material.map) resources.add(object.material.map);
+      }
     });
     resources.forEach(resource => resource.dispose());
-    for (const texture of [shadowMap, home.texture, incoming.texture, plateInk, studio.vista, matcap, endpaper]) texture.dispose();
+    for (const texture of [home.texture, incoming.texture, incoming.washi, plateInk, studio.vista, matcap, endpaper]) texture.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
