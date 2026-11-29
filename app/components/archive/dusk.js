@@ -103,18 +103,67 @@ const dustFragment = /* glsl */ `
     gl_FragColor = vec4(mix(vec3(1., .97, .9), vec3(.55, 1., .62), vGreen) * a, 1.);
   }`;
 
+// Eight lanes: a soft halo above red, the six bands, a halo below violet. The
+// colour is one continuous spectrum across the lanes, white-hot where it leaves
+// the glass, with light shimmering along it.
 const fanFragment = /* glsl */ `
-  uniform float power, tail;
-  varying vec2 vUv; varying vec3 vColor;
+  uniform float power, tail, time, halo;
+  varying vec2 vUv; varying float vLane;
+  vec3 spectrum(float t){
+    t = clamp(t, 0., 1.);
+    vec3 c = vec3(1., .1, .14);
+    c = mix(c, vec3(1., .42, .04), smoothstep(.04, .22, t));
+    c = mix(c, vec3(1., .88, .12), smoothstep(.2, .38, t));
+    c = mix(c, vec3(.18, 1., .38), smoothstep(.38, .56, t));
+    c = mix(c, vec3(.08, .6, 1.), smoothstep(.56, .74, t));
+    c = mix(c, vec3(.48, .16, 1.), smoothstep(.74, .94, t));
+    return c;
+  }
   void main(){
-    float edge = smoothstep(0., .22, vUv.y) * smoothstep(1., .78, vUv.y);
-    float fall = mix(1.15, .55, vUv.x);
+    float t = (vLane - 1. + vUv.y) / 6.;
+    float inside = smoothstep(-.03, .05, t) * smoothstep(1.03, .95, t);
+    float out_ = max(-t, t - 1.);
+    float glow = exp(-out_ * out_ * 60.) * .5;
+    float body = max(inside, glow * halo);
+    float streak = .92 + .08 * sin(vUv.x * 26. - time * 2.2 + t * 5.);
+    float fall = mix(1.5, .55, pow(vUv.x, .65));
+    vec3 col = mix(vec3(1.), spectrum(t), smoothstep(0., .16, vUv.x));
     float end = 1. - tail * smoothstep(.55, 1., vUv.x) * .92;
-    gl_FragColor = vec4(vColor * edge * fall * end * power, 1.);
+    gl_FragColor = vec4(col * body * streak * fall * end * power, 1.);
   }`;
 const fanVertex = /* glsl */ `
-  attribute vec3 color; varying vec2 vUv; varying vec3 vColor;
-  void main(){ vUv = uv; vColor = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+  attribute float lane; varying vec2 vUv; varying float vLane;
+  void main(){ vUv = uv; vLane = lane; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+
+// An anamorphic streak where the beam meets the glass.
+const flareFragment = /* glsl */ `
+  uniform float power; uniform vec3 tint;
+  varying vec2 vUv;
+  void main(){
+    vec2 c = (vUv - .5) * 2.;
+    float streak = exp(-c.y * c.y * 140.) * exp(-abs(c.x) * 3.4);
+    float core = exp(-dot(c * vec2(7., 1.), c * vec2(7., 1.)) * 2.6);
+    gl_FragColor = vec4(tint * (streak * .8 + core) * power, 1.);
+  }`;
+const quadVertex = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+
+// The river: a face rising from red water, far behind the prism, faint.
+const riverFragment = /* glsl */ `
+  uniform sampler2D map; uniform vec2 res; uniform float power, zoom, rise, time, aspect;
+  varying vec2 vUv;
+  void main(){
+    vec2 p = (vUv - .5) * vec2(res.x / res.y, 1.);
+    vec2 uv = p / (vec2(aspect, 1.) * 1.08 * zoom) + vec2(.5, .5 - rise);
+    uv.y = 1. - uv.y;
+    vec2 c = (uv - vec2(.5, .53)) * vec2(1., 2.7);
+    float r = length(c);
+    float water = smoothstep(.48, .56, uv.y);
+    uv += (c / max(r, 1e-3)) * sin(r * 46. - time * 1.3) * .0045 * water * smoothstep(.04, .2, r);
+    vec3 col = texture2D(map, uv).rgb;
+    float mask = smoothstep(0., .22, uv.x) * smoothstep(1., .78, uv.x) * smoothstep(0., .22, uv.y) * smoothstep(1., .7, uv.y);
+    col = pow(col, vec3(1.15)) * mask;
+    gl_FragColor = vec4(col * power, 1.);
+  }`;
 
 const innerFragment = /* glsl */ `
   uniform float lit;
@@ -266,7 +315,7 @@ function choreography() {
   const S = {
     dusk: 0, copy: 1, rack: 1, term: 0, typed: 0, push: 0, blinds: 0, lamp: 1, dark: 0, glow: 0,
     power: 1, ghost: 0, dot: 1, spark: 0, dive: 0, launch: 0, lit: 0, fan: 0, converge: 0, land: 0,
-    bands: 1, write: 0, reveal: 0, talk: 0, prism: 1,
+    bands: 1, write: 0, reveal: 0, talk: 0, prism: 1, river: 0, climb: 0,
   };
   const C = { px: 0, py: 0, pz: 1.6, tx: 0, ty: 0, tz: 0, fov: 34 };
   const flicker = CustomEase.create("lampFlicker", "M0,0 L0.16,0.7 L0.24,0.18 L0.38,0.86 L0.46,0.52 L0.58,1 L1,1");
@@ -302,7 +351,10 @@ function choreography() {
   at(S, { write: 0 }, { write: 1 }, .885, .95, "power2.out");
   at(S, { reveal: 0 }, { reveal: 1 }, .84, .98, "sine.inOut");
   at(S, { talk: 0 }, { talk: 1 }, .82, .95, "none");
-  at(S, { prism: 1 }, { prism: 0 }, .84, .92, "power1.in");
+  at(S, { prism: 1 }, { prism: 0 }, .82, .885, "power1.in");
+  at(S, { river: 0 }, { river: 1 }, .57, .66, "sine.inOut");
+  at(S, { river: 1 }, { river: 0 }, .78, .86, "sine.inOut");
+  at(S, { climb: 0 }, { climb: 1 }, .56, .86, "none");
   // Camera keyframes in the void's frame (origin: the dot; units: CRT units).
   const P = { x: 6.05, y: -.6, z: -6.6 };
   const keys = [
@@ -310,7 +362,7 @@ function choreography() {
     [.62, { px: -1.1, py: .9, pz: 3.3, tx: 2.6, ty: -.3, tz: -3, fov: 36 }],
     [.7, { px: 2.3, py: 1.1, pz: 1.8, tx: P.x + .8, ty: P.y, tz: P.z, fov: 34 }],
     [.78, { px: P.x - 2.1, py: P.y + 1, pz: P.z + 5.6, tx: P.x + 1.6, ty: P.y - .2, tz: P.z, fov: 34 }],
-    [.92, { px: P.x + .3, py: P.y + .4, pz: P.z + 14, tx: P.x + .3, ty: P.y - 5.2, tz: P.z, fov: 30 }],
+    [.92, { px: P.x + .3, py: P.y + .4, pz: P.z + 18, tx: P.x + .3, ty: P.y - 6.4, tz: P.z, fov: 30 }],
   ];
   for (let i = 1; i < keys.length; i++) at(C, keys[i - 1][1], keys[i][1], keys[i - 1][0], keys[i][0], "sine.inOut");
   tl.set({}, {}, 1);
@@ -378,6 +430,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   const prismAt = v3(P.x, P.y, P.z);
   const entry = prismAt.clone().addScaledVector(B, -.72);
   const exit = prismAt.clone().add(v3(.5, -.12, .12));
+  const split = entry.clone().lerp(exit, .42);
 
   const dot = new T.Mesh(new T.PlaneGeometry(1, 1), additive(new T.ShaderMaterial({ uniforms: { power: { value: 0 }, tint: { value: new T.Color(1, .99, .96) } }, vertexShader: `varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0., 0., 0., 1.); mv.xy += position.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); gl_Position = projectionMatrix * mv; }`, fragmentShader: glowFragment })));
   dot.frustumCulled = false;
@@ -393,8 +446,8 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   shape.moveTo(-side / 2, -hgt / 3); shape.lineTo(side / 2, -hgt / 3); shape.lineTo(0, hgt * 2 / 3); shape.closePath();
   const prismGeometry = new T.ExtrudeGeometry(shape, { depth: 1.5, bevelEnabled: true, bevelThickness: .05, bevelSize: .05, bevelSegments: 3 });
   prismGeometry.center();
-  const glassMaterial = new T.MeshPhysicalMaterial({ color: "#ffffff", metalness: 0, roughness: .03, transparent: true, opacity: .16,
-    envMap: studio.texture, envMapIntensity: 2.4, clearcoat: 1, clearcoatRoughness: .02, iridescence: .7, iridescenceIOR: 1.35,
+  const glassMaterial = new T.MeshPhysicalMaterial({ color: "#ffffff", metalness: 0, roughness: .03, transparent: true, opacity: .1,
+    envMap: studio.texture, envMapIntensity: 3, clearcoat: 1, clearcoatRoughness: .02, iridescence: .22, iridescenceIOR: 1.3,
     specularIntensity: 1, ior: 1.52, depthWrite: false });
   const prism = new T.Group();
   const prismMesh = new T.Mesh(prismGeometry, glassMaterial);
@@ -428,19 +481,33 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   const overlay = new T.Scene();
   const ortho = new T.OrthographicCamera(0, 1, 0, -1, -1, 1);
   const fanGeometry = new T.BufferGeometry();
-  const fanPos = new Float32Array(6 * 4 * 3), fanUv = new Float32Array(6 * 4 * 2), fanColor = new Float32Array(6 * 4 * 3), fanIndex = [];
-  SPECTRUM.forEach((hex, i) => {
-    const c = new T.Color(hex);
-    for (let k = 0; k < 4; k++) { fanColor.set([c.r, c.g, c.b], (i * 4 + k) * 3); fanUv.set([k >> 1, k & 1], (i * 4 + k) * 2); }
+  const LANES = 8;
+  const fanPos = new Float32Array(LANES * 4 * 3), fanUv = new Float32Array(LANES * 4 * 2), fanLane = new Float32Array(LANES * 4), fanIndex = [];
+  for (let i = 0; i < LANES; i++) {
+    for (let k = 0; k < 4; k++) { fanLane[i * 4 + k] = i; fanUv.set([k >> 1, k & 1], (i * 4 + k) * 2); }
     const o = i * 4; fanIndex.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
-  });
+  }
   fanGeometry.setAttribute("position", new T.BufferAttribute(fanPos, 3).setUsage(T.DynamicDrawUsage));
   fanGeometry.setAttribute("uv", new T.BufferAttribute(fanUv, 2));
-  fanGeometry.setAttribute("color", new T.BufferAttribute(fanColor, 3));
+  fanGeometry.setAttribute("lane", new T.BufferAttribute(fanLane, 1));
   fanGeometry.setIndex(fanIndex);
-  const fan = new T.Mesh(fanGeometry, additive(new T.ShaderMaterial({ uniforms: { power: { value: 0 }, tail: { value: 0 } }, vertexShader: fanVertex, fragmentShader: fanFragment, side: T.DoubleSide })));
+  const fan = new T.Mesh(fanGeometry, additive(new T.ShaderMaterial({ uniforms: { power: { value: 0 }, tail: { value: 0 }, time: { value: 0 }, halo: { value: 1 } }, vertexShader: fanVertex, fragmentShader: fanFragment, side: T.DoubleSide })));
   fan.frustumCulled = false;
   overlay.add(fan);
+  const flare = (tint) => {
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), additive(new T.ShaderMaterial({ uniforms: { power: { value: 0 }, tint: { value: new T.Color(tint) } }, vertexShader: quadVertex, fragmentShader: flareFragment })));
+    m.frustumCulled = false; overlay.add(m); return m;
+  };
+  const flareIn = flare("#cfe4ff"), flareOut = flare("#fff2e6");
+
+  // The river plate sits behind the void, added to its darkness.
+  const river = new T.Mesh(new T.PlaneGeometry(1, 1), additive(new T.ShaderMaterial({
+    uniforms: { map: { value: null }, res: { value: new T.Vector2(1, 1) }, power: { value: 0 }, zoom: { value: 1 }, rise: { value: 0 }, time: { value: 0 }, aspect: { value: 820 / 784 } },
+    vertexShader: fullscreen, fragmentShader: riverFragment, depthTest: false })));
+  river.frustumCulled = false; river.renderOrder = -50; river.visible = false;
+  river.material.transparent = false;
+  scene.add(river);
+  new T.TextureLoader().loadAsync("/dusk/river.webp").then(t => { t.colorSpace = T.SRGBColorSpace; river.material.uniforms.map.value = t; }).catch(() => {});
 
   const local = v3(), world = v3(), tmp = v3(), side2 = v3(), normal = v3(), camLocal = v3(), basis = new T.Matrix4(), inverse = new T.Matrix4();
   const xAxis = v3(), yAxis = v3(), zAxis = v3();
@@ -519,40 +586,54 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
       beam.material.uniforms.head.value = 1 - S.lit;
       head.position.copy(headAt); head.scale.setScalar(.7);
       head.material.uniforms.power.value = S.launch > 0 ? (1 - S.lit * .7) * S.prism : 0;
-      ribbon(inside, entry, exit, .3, camLocal);
+      ribbon(inside, entry, split, .3, camLocal);
       inside.material.uniforms.power.value = S.lit * S.prism;
-      innerMaterial.uniforms.lit.value = (.25 + S.lit) * S.prism;
-      glassMaterial.opacity = .16 * S.prism;
-      edges.material.color.setScalar(.6 * S.prism);
+      innerMaterial.uniforms.lit.value = (.3 + 1.4 * S.lit) * S.prism;
+      glassMaterial.opacity = .1 * S.prism;
+      edges.material.color.setRGB(.85 * S.prism, .9 * S.prism, 1. * S.prism);
       prism.rotation.set(.05 * Math.sin(time * .3), -.35 + lastQ * .9 + Math.sin(time * .2) * .04, .02);
       const dm = dust.material.uniforms;
       dm.from.value.set(0, 0, 0); dm.to.value.copy(S.lit > 0 ? exit : headAt); dm.beam.value = S.launch > 0 ? S.prism : 0;
+      // Flares where the beam meets the glass, and the river far behind.
+      ortho.right = w; ortho.bottom = -h; ortho.updateProjectionMatrix();
+      const pin = screenPoint(entry, camera, w, h, v3()), pout = screenPoint(split, camera, w, h, v3());
+      const hit = S.lit * (1 + .8 * Math.exp(-Math.pow((q - .655) / .012, 2)));
+      flareIn.position.set(pin.x, -pin.y, 0); flareIn.scale.set(w * .62, h * .09, 1);
+      flareIn.material.uniforms.power.value = (S.launch > .9 ? .55 * hit : 0) * S.prism;
+      flareOut.position.set(pout.x, -pout.y, 0); flareOut.scale.set(w * .45, h * .07, 1);
+      flareOut.material.uniforms.power.value = .45 * S.lit * S.fan * S.prism;
+      const rv = river.material.uniforms;
+      river.visible = S.river > 0 && inVoid;
+      rv.res.value.set(w, h); rv.time.value = time; rv.power.value = .44 * S.river;
+      rv.zoom.value = mix(1.14, 1, S.climb); rv.rise.value = mix(-.07, .05, S.climb);
+      const flares = flareIn.material.uniforms.power.value > 0 || flareOut.material.uniforms.power.value > 0;
       // Spectrum fan, in pixels.
       const visible = S.fan > 0 && S.bands > 0;
       fan.visible = visible;
-      if (!visible) return false;
-      ortho.right = w; ortho.bottom = -h; ortho.updateProjectionMatrix();
-      const o = screenPoint(exit, camera, w, h, v3());
+      if (!visible) return flares;
+      const o = screenPoint(split, camera, w, h, v3());
       const spread = h * .095 * S.fan;
-      for (let i = 0; i < 6; i++) {
+      for (let lane = 0; lane < LANES; lane++) {
+        const i = Math.min(5, Math.max(0, lane - 1)), band = lane - 1;
         const field = fields?.[i >> 1];
         // Fan: a vertical slice of the right edge; converge: half of a field's rule.
-        let ax = w + 80, ay = o.y + (i - 3) * spread + h * .06 * S.fan, bx = ax, by = ay + spread;
+        let ax = w + 80, ay = o.y + (band - 3) * spread + h * .06 * S.fan, bx = ax, by = ay + spread;
         if (field) {
-          const half = i & 1, x0 = field.left + field.width * half / 2, x1 = field.left + field.width * (half + 1) / 2;
+          const half = band < 0 ? 0 : band > 5 ? 1 : i & 1, x0 = field.left + field.width * half / 2, x1 = field.left + field.width * (half + 1) / 2;
           ax = mix(ax, x0, S.converge); bx = mix(bx, x1, S.converge);
           ay = mix(ay, field.top, S.converge); by = mix(by, field.top + 2, S.converge);
         }
-        // Origin: a pinch at the prism, landing onto the rule's own ends.
-        let oax = o.x, oay = o.y + (i - 3) * 1.4, obx = o.x, oby = o.y + (i - 2) * 1.4;
+        // Origin: a pinch inside the glass, landing onto the rule's own ends.
+        let oax = o.x, oay = o.y + (band - 3) * 1.6, obx = o.x, oby = o.y + (band - 2) * 1.6;
         if (field) {
           oax = mix(oax, ax, S.land); oay = mix(oay, ay, S.land); obx = mix(obx, ax, S.land); oby = mix(oby, ay + 2, S.land);
         }
-        const k = i * 12;
-        fanPos.set([oax, -oay, 0, obx, -oby, 0, ax, -ay, 0, bx, -by, 0], k);
+        fanPos.set([oax, -oay, 0, obx, -oby, 0, ax, -ay, 0, bx, -by, 0], lane * 12);
       }
       fanGeometry.attributes.position.needsUpdate = true;
-      fan.material.uniforms.power.value = (.85 - .3 * S.converge) * S.bands;
+      fan.material.uniforms.power.value = (1.15 - .6 * S.converge) * S.bands;
+      fan.material.uniforms.time.value = time;
+      fan.material.uniforms.halo.value = 1 - S.converge;
       // Mid-swing the far ends hang in the air: keep them soft until they land.
       fan.material.uniforms.tail.value = Math.min(1, S.converge * 3) * (1 - S.land);
       return true;
@@ -569,7 +650,8 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
     lampAnchor: v3(-3.05, .7, -1.25),
     dispose() {
       tl.kill(); sound.dispose(); terminal.dispose(); studio.dispose();
-      for (const o of [room, dot, head, beam, inside, prismMesh, prismInner, edges, dust, fan]) { o.geometry?.dispose(); o.material?.dispose(); }
+      for (const o of [room, dot, head, beam, inside, prismMesh, prismInner, edges, dust, fan, flareIn, flareOut, river]) { o.geometry?.dispose(); o.material?.dispose(); }
+      river.material.uniforms.map.value?.dispose();
       lamp?.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } });
       if (lampMaterial) { Object.values(lampMaterial).forEach(t => t?.isTexture && t.dispose()); lampMaterial.dispose(); }
     },
