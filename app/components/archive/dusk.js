@@ -55,7 +55,12 @@ const roomFragment = /* glsl */ `
     vec2 g = (px - glowAt) / res.y * vec2(.75, 2.);
     rgb += vec3(.3, .95, .48) * exp(-dot(g, g) * 5.) * glow * .16;
     float lifted = mix(1., 1. - reveal, smoothstep(cut, cut + feather + 1., px.y));
-    gl_FragColor = vec4(rgb * lifted, a * lifted);
+    // Keep the output a valid premultiplied colour (alpha >= every channel). The
+    // lamp pool and the sun slats carry more light than the veil's coverage, and
+    // compositors disagree about such pixels: Chrome adds them per raster tile
+    // (hard-edged patches on the desk), WebKit wraps them to cyan.
+    vec3 light = rgb * lifted;
+    gl_FragColor = vec4(light, max(a * lifted, max(light.r, max(light.g, light.b))));
   }`;
 
 const beamFragment = /* glsl */ `
