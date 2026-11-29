@@ -188,7 +188,7 @@ const ChatBox = () => {
   );
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/60 shadow-2xl backdrop-blur-2xl">
+    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/80 shadow-2xl">
       {/* Subtle top glow */}
       <div className="absolute inset-x-0 -top-px h-px w-full bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent" />
 
@@ -264,7 +264,7 @@ const ChatBox = () => {
               {AUTO_QUESTION}
             </div>
             {/* AI Bubble */}
-            <div className="max-w-[85%] self-start rounded-2xl rounded-tl-sm bg-white/5 border border-white/10 px-4 py-2.5 text-[13px] leading-relaxed text-slate-200 shadow-sm backdrop-blur-md">
+            <div className="max-w-[85%] self-start rounded-2xl rounded-tl-sm bg-white/5 border border-white/10 px-4 py-2.5 text-[13px] leading-relaxed text-slate-200 shadow-sm">
               {autoAnswerText}
               {!autoAnswerDone && (
                 <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-400 align-middle rounded-full shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
@@ -298,7 +298,7 @@ const ChatBox = () => {
               }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.1 }}
-              className="max-w-[85%] self-start rounded-2xl rounded-tl-sm bg-white/5 border border-white/10 px-4 py-3 text-[13px] leading-relaxed text-slate-200 shadow-sm backdrop-blur-md [&>p]:mb-2[&>p:last-child]:mb-0 [&>a]:text-emerald-400 [&>a]:underline[&>a]:underline-offset-2"
+              className="max-w-[85%] self-start rounded-2xl rounded-tl-sm bg-white/5 border border-white/10 px-4 py-3 text-[13px] leading-relaxed text-slate-200 shadow-sm [&>p]:mb-2[&>p:last-child]:mb-0 [&>a]:text-emerald-400 [&>a]:underline[&>a]:underline-offset-2"
             >
               {answer === "Thinking..." ? (
                 <div className="flex items-center gap-1.5 h-5 px-1">

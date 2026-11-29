@@ -1,0 +1,12 @@
+Cocoon, Codevember 2026 #20 by Jaume Sanchez Elias (spite)
+https://spite.github.io/codevember-2026/20/
+Adapted from the supplied day-20 snapshot, commit 62167b84cf5536044ca14a608035f062f636e474.
+The silk, fibre, web, hatch and dance systems are adapted for Chromastone and the portfolio renderer.
+
+Ben 10 Alien Force Chromastone by alnmathew
+https://sketchfab.com/3d-models/ben-10-alien-force-chromastone-d86e96899fc44ada9f173ae98f2999fb
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The model's textures and geometry have been compressed. Dance clips were retargeted to its skeleton, and silk attributes and fibres were baked into the GLB.
+
+Cocoon's edited CC0 Freesound recordings include cloth by khenshom (481075, 481081), tearing by Rudmer_Rotteveel (591525), paper by RossBell (389441) and EmiLeigh (205911), and a heartbeat by Lunardrive (22440).

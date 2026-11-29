@@ -65,7 +65,8 @@ const writeGithubCache = (payload) => {
   }
 };
 
-const useGithubData = () => {
+const useGithubData = (snapshot = null) => {
+  const [cachedAt, setCachedAt] = useState(snapshot?.cachedAt);
   const [user, setUser] = useState(null);
   const [repos, setRepos] = useState([]);
   const [langData, setLangData] = useState([]);
@@ -82,13 +83,15 @@ const useGithubData = () => {
     let timeoutId = null;
 
     const applyViewModel = (payload) => {
+      setCachedAt(payload.cachedAt);
       setUser(payload?.user ?? null);
       setRepos(payload?.repos ?? []);
       setTotalStars(payload?.totalStars ?? 0);
       setLangData(payload?.langData ?? []);
     };
 
-    const cached = readGithubCache();
+    const stored = readGithubCache();
+    const cached = stored && (!snapshot || stored.cachedAt >= snapshot.cachedAt) ? stored : snapshot;
 
     if (cached) {
       applyViewModel(cached);
@@ -173,11 +176,12 @@ const useGithubData = () => {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, []);
+  }, [snapshot]);
 
   const topRepos = useMemo(() => repos.slice(0, 6), [repos]);
 
   return {
+    cachedAt,
     username: GITHUB_USERNAME,
     user,
     repos,

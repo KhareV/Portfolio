@@ -31,7 +31,7 @@ test("automation (navigator.webdriver) gets the full experience, not a lab varia
   expect(await page.evaluate(() => navigator.webdriver)).toBe(true);
   await expect(page.locator("html.lenis, html[class*='lenis']")).toHaveCount(1, { timeout: 10_000 });
   await page.evaluate(() => document.getElementById("projects")?.scrollIntoView());
-  await expect(page.locator("#projects canvas")).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator(".archive-desk canvas")).toHaveCount(1, { timeout: 15_000 });
   await expect(page.getByText("Lightweight preview enabled")).toHaveCount(0);
 });
 
@@ -39,7 +39,7 @@ test("SSR HTML contains a semantic h1 named with the full intro", async ({ reque
   const html = await (await request.get("/")).text();
   const h1 = html.match(/<h1[^>]*>/);
   expect(h1, "h1 present").toBeTruthy();
-  expect(h1[0]).toMatch(/aria-label="Hello, I(&#x27;|')m Vedant Khare\."/);
+  expect(h1[0]).toMatch(/aria-label="Hello, Vice City\. I(&#x27;|')m Vedant Khare\."/);
 });
 
 test("static HTML does not preload a build-time day-phase plate", async ({ request }) => {

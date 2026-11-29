@@ -16,7 +16,6 @@ async function expectPageIntact(page) {
 const faults = [
   ["studio HDR 404", /\.hdr(\?|$)/],
   ["computer.glb 404", /computer\.glb/],
-  ["planet glb 404", /scene\.opt\.glb/],
   ["developer.glb 404", /developer\.glb/],
   ["avatar animation 404", /\/models\/animations\//],
   ["draco decoder 404", /draco_(decoder|wasm_wrapper)/],
@@ -43,6 +42,26 @@ for (const [name, pattern] of faults) {
   });
 }
 
+test("fault isolation: Chromastone keeps dancing on film when the GLB fails", async ({ page, context }) => {
+  await mockGithub(context);
+  await context.route("**/cocoon/chromastone.glb", route => route.fulfill({ status: 404, body: "missing" }));
+  await page.goto("/");
+  const scene = page.getByRole("group", { name: /^Chromastone in Cocoon/ });
+  await scene.waitFor({ state: "attached" });
+  await dismissConsentIfShown(page, 5000);
+  const [model] = await Promise.all([
+    page.waitForResponse("**/cocoon/chromastone.glb"),
+    scene.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" })),
+  ]);
+  expect(model.status()).toBe(404);
+  const film = scene.locator("video");
+  await expect(film).toBeVisible();
+  // The opening film keeps playing in place of the live scene.
+  await expect.poll(() => film.evaluate(v => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+  await expect(scene.locator("canvas")).toHaveCount(0);
+  await expectPageIntact(page);
+});
+
 test("fault isolation: all third-party hosts blocked (offline CDN)", async ({ page, context }) => {
   await context.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort("blockedbyclient"));
   await page.goto("/");
@@ -52,7 +71,7 @@ test("fault isolation: all third-party hosts blocked (offline CDN)", async ({ pa
   await page.waitForTimeout(4000);
   await expectPageIntact(page);
   // healthy path needs no CDN: the project canvas must exist
-  await expect(page.locator("#projects canvas")).toHaveCount(1);
+  await expect(page.locator(".archive-desk canvas")).toHaveCount(1);
   // the Draco-compressed developer model must decode with the self-hosted decoder
   await scrollToId(page, "work");
   await page.waitForTimeout(5000);
@@ -74,10 +93,13 @@ test("GitHub: corrupted localStorage cache does not crash the page", async ({ pa
   await expectPageIntact(page);
 });
 
-test("GitHub: upstream 500 shows an error state without crashing", async ({ page, context }) => {
+test("GitHub: upstream 500 keeps the dated last-good record without crashing", async ({ page, context }) => {
   await mockGithub(context, { status: 500 });
   await page.goto("/");
   await page.waitForTimeout(6000);
   await expectPageIntact(page);
-  await expect(page.getByText(/Unable to fetch GitHub data/i)).toBeVisible();
+  await scrollToId(page, "github");
+  // The archive falls back to the build-time snapshot and says when it was taken.
+  await expect(page.locator(".archive-colophon")).toContainText(/Repository record · \d{1,2} \w{3} \d{4}/);
+  await expect(page.locator(".repo-row").first()).toHaveAttribute("href", /github\.com\/KhareV\//);
 });
