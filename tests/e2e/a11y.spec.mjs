@@ -10,7 +10,8 @@ test("closed mobile menu links are not keyboard-focusable; toggle exposes state;
   const page = await context.newPage();
   await page.goto("/");
   await page.waitForTimeout(3000);
-  const toggle = page.getByRole("button", { name: "Toggle menu" });
+  // Named for what it does next: "Open menu", then "Close menu".
+  const toggle = page.getByRole("button", { name: /^(Open|Close) menu$/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   // Tab through the header: no focused element may be invisible
   const invisibleFocus = [];
@@ -123,8 +124,11 @@ test("hero h1 exposes the complete name to assistive tech and does not announce 
   const h1 = page.locator("#hero h1");
   await expect(h1).not.toHaveAttribute("aria-live", /.+/);
   // accessible name is complete immediately (before typing finishes)
-  await expect(page.getByRole("heading", { level: 1, name: "Hello, I'm Vedant Khare." })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1, name: "Hello, Vice City. I'm Vedant Khare." })).toHaveCount(1);
   // the visible typed text still types out to the same words
-  const typed = h1.locator('[aria-hidden="true"]');
-  await expect(typed).toHaveText("Hello,I'm Vedant Khare.", { timeout: 10_000 });
+  // (the neon "Vice City" slot is its own hidden span in the first line, and an
+  // invisible copy of the second line reserves its space)
+  const typed = h1.locator(':scope > [aria-hidden="true"]');
+  await expect(typed.locator(":scope > .block")).toHaveText("Hello,");
+  await expect(typed.locator(":scope > .grid > span").last()).toHaveText("I'm Vedant Khare.", { timeout: 10_000 });
 });
