@@ -37,7 +37,8 @@ export function furnishStudio(scene, viewW, viewH, image, daylight) {
     offset.set((1 - cropX) / 2, (1 - cropY) / 2);
     const z = -1.1;
     const depth = (9 - z) / 9;
-    origin.set(0.11 / cropX * w * depth, -0.084 / cropY * h * depth + 0.18, z);
+    // The tabletop is at (65%, 57%) in the uncropped photograph.
+    origin.set(.15 / cropX * w * depth, -.07 / cropY * h * depth + .065, z);
   }
   resize(viewW, viewH);
   return { origin, vista, resize, focus };
