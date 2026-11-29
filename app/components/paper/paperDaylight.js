@@ -52,7 +52,6 @@ function preset(name) {
 
 export const daylightFragment = /* glsl */ `
   uniform sampler2D map;
-  uniform float focus;
   uniform vec2 repeat;
   uniform vec2 offset;
   uniform float uExposure, uSunKeep, uSaturation, uOutExposure, uSkyMix, uLamp, uVillage, uHaze;
@@ -66,11 +65,7 @@ export const daylightFragment = /* glsl */ `
     float radius = length(windowPos);
     float outside = 1. - smoothstep(.333, .345, radius);
 
-    // The far shore moves a few pixels behind the timber frame during the bank.
-    // Taper the offset inside the opening so the jamb stays registered.
-    float depth = 1. - smoothstep(.24, .338, radius);
-    vec2 shoreUv = uv + vec2(.008, -.0025) * depth * focus;
-    vec3 c = pow(texture2D(map, shoreUv, 1.65 * focus).rgb, vec3(1. / 2.2));
+    vec3 c = pow(texture2D(map, uv).rgb, vec3(1. / 2.2));
     float luma = dot(c, W);
     vec3 shade = c * min(1., .62 / max(luma, .001));
     vec3 room = mix(shade, c, uSunKeep);
@@ -81,13 +76,12 @@ export const daylightFragment = /* glsl */ `
     view = mix(view, heavens * (.70 + .36 * luma), sky * uSkyMix);
 
     // A small moon and its broken reflection on the far side of the lake.
-    vec2 skyPoint = vec2(shoreUv.x, 1. - shoreUv.y);
-    vec2 moon = (skyPoint - vec2(.386, .225)) * vec2(1.60, 1.);
+    vec2 moon = (p - vec2(.386, .225)) * vec2(1.60, 1.);
     float d = length(moon);
     float disc = 1. - smoothstep(.013, .014 + fwidth(d), d);
     view += vec3(.87, .86, .77) * (disc + .11 * exp(-d * 35.)) * uVillage;
     float water = smoothstep(.571, .60, p.y) * (1. - smoothstep(.67, .75, p.y));
-    float ripple = .5 + .5 * sin(p.y * 740. + sin(p.x * 140.) * 1.7 + focus * 3.);
+    float ripple = .5 + .5 * sin(p.y * 740. + sin(p.x * 140.) * 1.7);
     view += vec3(.59, .70, .73) * exp(-abs(p.x - .377) * 74.) * ripple * water * uVillage * .29;
     vec3 color = mix(room, view, outside);
 
@@ -97,8 +91,6 @@ export const daylightFragment = /* glsl */ `
     vec2 pool = (p - vec2(.877, .52)) / vec2(.18, .21);
     color += uLamp * vec3(1., .70, .40) * (.82 * shell * c.r + .25 * exp(-dot(pool, pool)) * (.18 + c.r));
     color = mix(color, vec3(dot(color, W) * 0.6 + 0.4), uHaze);
-    float edge = smoothstep(.19, .74, length(vUv - .5));
-    color *= 1. - focus * (.07 + .20 * edge);
     gl_FragColor = vec4(pow(max(color, 0.0), vec3(2.2)), 1.0);
     #include <colorspace_fragment>
   }`;

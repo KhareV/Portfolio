@@ -9,11 +9,10 @@ export function furnishStudio(scene, viewW, viewH, image, daylight) {
   vista.colorSpace = THREE.SRGBColorSpace;
   vista.needsUpdate = true;
   const repeat = new THREE.Vector2(1, 1), offset = new THREE.Vector2();
-  const focus = { value: 0 };
   const backdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
-      uniforms: { map: { value: vista }, focus, repeat: { value: repeat }, offset: { value: offset }, ...daylight.uniforms },
+      uniforms: { map: { value: vista }, repeat: { value: repeat }, offset: { value: offset }, ...daylight.uniforms },
       vertexShader: `
         varying vec2 vUv;
         void main() {
@@ -41,5 +40,5 @@ export function furnishStudio(scene, viewW, viewH, image, daylight) {
     origin.set(.15 / cropX * w * depth, -.07 / cropY * h * depth + .065, z);
   }
   resize(viewW, viewH);
-  return { origin, vista, resize, focus };
+  return { origin, vista, resize };
 }
