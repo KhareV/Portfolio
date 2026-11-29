@@ -3,15 +3,11 @@
 import { useState, useEffect } from "react";
 import { getImageProps } from "next/image";
 
-import {
-  PROJECT_SPOTLIGHT_IMAGE,
-  WORK_ICON_IMAGE,
-} from "../lib/imagePresets.js";
+import { WORK_ICON_IMAGE } from "../lib/imagePresets.js";
 
 const CRITICAL_IMAGE_ASSETS = ["/assets/close.svg", "/assets/menu.svg"];
 
-// Warm the exact next/image variants the Projects card and the work timeline
-// render (same srcset + sizes, so the browser picks the same candidate and the
+// Warm the exact next/image variants the work timeline renders (same srcset + sizes, so the browser picks the same candidate and the
 // later <img> is a cache hit). Previously the raw source PNGs were fetched
 // here (~2.3 MB) although the page only ever displays the optimised versions.
 const toImageCandidate = (src, preset) => {
@@ -21,13 +17,6 @@ const toImageCandidate = (src, preset) => {
 
 // Kept as explicit lists (as before) so the startup bundle does not pull in
 // the full constants module.
-const PROJECT_SPOTLIGHT_SOURCES = [
-  "/assets/spotlight1.png",
-  "/assets/spotlight2.png",
-  "/assets/spotlight3.png",
-  "/assets/spotlight4.png",
-  "/assets/spotlight5.png",
-];
 const WORK_ICON_SOURCES = [
   "/assets/walmart.png",
   "/assets/codechef.png",
@@ -36,17 +25,12 @@ const WORK_ICON_SOURCES = [
   "/assets/dandiya.png",
 ];
 
+// The Selected Work desk loads its own captures when it comes near.
 const getSupportingImageAssets = () => [
-  ...PROJECT_SPOTLIGHT_SOURCES.map((src) =>
-    toImageCandidate(src, PROJECT_SPOTLIGHT_IMAGE),
-  ),
   ...WORK_ICON_SOURCES.map((src) => toImageCandidate(src, WORK_ICON_IMAGE)),
 ];
 
-const OPTIONAL_HEAVY_ASSETS = [
-  "/models/computer.glb",
-  "/models/human/developer.glb",
-];
+const OPTIONAL_HEAVY_ASSETS = ["/models/human/developer.glb"];
 
 const BACKGROUND_WARMUP_TIMEOUT = 1500;
 const CRITICAL_WARMUP_CAP_MS = 1800;
