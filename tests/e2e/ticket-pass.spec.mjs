@@ -7,6 +7,12 @@ test("About ticket holds, tears, and expands into the live stats section @xbrows
   await dismissConsentIfShown(page);
   const rail = page.locator("[data-enhanced] .pass-track");
   await expect(rail).toBeAttached();
+  // The deep link lands on #about once the page settles; scroll only after
+  // that, or the landing moves the page out from under this test.
+  const aboutOffset = () => page.evaluate(() => Math.abs(document.getElementById("about").getBoundingClientRect().top));
+  await expect.poll(aboutOffset, { timeout: 15000 }).toBeLessThan(2);
+  await page.waitForTimeout(400);
+  await expect.poll(aboutOffset).toBeLessThan(2);
   const scrollToProgress = progress => rail.evaluate((el, value) => {
     const travel = el.offsetHeight - el.firstElementChild.offsetHeight;
     window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top + travel * value, behavior: "instant" });

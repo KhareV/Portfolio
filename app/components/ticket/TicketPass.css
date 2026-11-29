@@ -99,3 +99,10 @@
   outline: 2px solid #fff1bf;
   outline-offset: -7px;
 }
+
+/* Scaled as whole pages while the pass runs: let the compositor rescale the
+   existing raster instead of repainting both sections every frame. */
+.ticket-pass[data-active] .pass-about,
+.ticket-pass[data-active] .pass-github {
+  will-change: transform;
+}

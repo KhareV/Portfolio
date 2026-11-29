@@ -10,6 +10,7 @@ import SceneBoundary from "./SceneBoundary";
 import Navbar from "../sections/Navbar";
 import Hero from "../sections/Hero";
 import TimeBands from "./TimeBands";
+import { setScrollOwner } from "../lib/scrollOwner";
 import ExperienceBridge from "./pokeball/ExperienceBridge";
 import PaperCrumple from "./paper/PaperCrumple";
 import { LoadingProvider, useLoadingContext } from "../contexts/LoadingContext";
@@ -334,6 +335,7 @@ const AppContent = () => {
           touchMultiplier: 1,
         });
 
+        setScrollOwner(lenisInstance);
         startRafLoop();
         window.addEventListener("resize", onResize, { passive: true });
         window.addEventListener("orientationchange", onResize);
@@ -421,6 +423,7 @@ const AppContent = () => {
       lenisInstance?.destroy();
       lenisInstance = null;
       lenisRef.current = null;
+      setScrollOwner(null);
     };
   }, [disableHeavyVisuals]);
 
