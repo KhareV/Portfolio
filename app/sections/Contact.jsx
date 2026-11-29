@@ -16,6 +16,7 @@ import useDeviceDetection from "../hooks/useDeviceDetection";
 import useRuntimePerformanceMode from "../hooks/useRuntimePerformanceMode";
 import SceneBoundary from "../components/SceneBoundary";
 import { withTimeout } from "../lib/withTimeout.js";
+import "./contact.css";
 
 const Prism = dynamic(() => import("./Prism"), { ssr: false });
 const Beams = dynamic(() => import("./Beams"), { ssr: false });
@@ -29,6 +30,10 @@ const CONTACT_RECEIVER_EMAIL = "kharevedant05@gmail.com";
 const EMAILJS_SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
 const EMAILJS_TEMPLATE_ID = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID;
 const EMAILJS_PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
+
+// One span per character, so the Last Light bridge can write the heading in.
+const TALK = Array.from("Let's Talk");
+const SPARKS = ["#ff5a4e", "#ff9f43", "#ffe066", "#5ee38f", "#4aa8ff", "#9b6bff"].flatMap((c) => [c, c]);
 
 const isValidEmail = (value) => EMAIL_REGEX.test(value.trim());
 
@@ -53,7 +58,16 @@ const Contact = () => {
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const isSuccessAlert = alert.type === "success";
-  const shouldRenderLiveBackground = isSectionInView && !disableHeavyVisuals;
+  // Each successful send fires one burst of spectral sparks from the button.
+  const [sparks, setSparks] = useState(0);
+  const [captured, setCaptured] = useState(false);
+  useEffect(() => {
+    const section = sectionRef.current;
+    const onCapture = event => setCaptured(event.detail);
+    section.addEventListener("contact-captured", onCapture);
+    return () => section.removeEventListener("contact-captured", onCapture);
+  }, []);
+  const shouldRenderLiveBackground = isSectionInView && !captured && !disableHeavyVisuals;
 
   const hasEmailValue = form.email.trim().length > 0;
   const showEmailValidation = hasEmailValue && !isValidEmail(form.email);
@@ -137,6 +151,7 @@ const Contact = () => {
       );
 
       setForm({ name: "", email: "", message: "" });
+      setSparks((n) => n + 1);
       showAlert("Message sent successfully!", "success");
     } catch (error) {
       console.error("EmailJS send failed", error);
@@ -254,8 +269,10 @@ const Contact = () => {
           viewport={{ once: true }}
           className="text-center mb-12 sm:mb-16"
         >
-          <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold mb-4 text-white">
-            Let's Talk
+          <h2 className="talk-heading text-4xl sm:text-5xl md:text-6xl font-bold mb-4 text-white" aria-label="Let's Talk">
+            {TALK.map((ch, i) => (
+              <span key={i} className="talk-char" aria-hidden="true" style={{ "--i": i }}>{ch}</span>
+            ))}
           </h2>
           <p className="text-base sm:text-lg text-gray-400 max-w-xl mx-auto">
             Whether you're looking to build something new or improve what
@@ -299,6 +316,7 @@ const Contact = () => {
                     placeholder="Your name"
                     className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:border-white/30 focus:outline-none transition-all"
                   />
+                  <span className="spectral-rule spectral-rule--name" aria-hidden="true" />
                 </label>
               </motion.div>
 
@@ -336,6 +354,7 @@ const Contact = () => {
                         : "border border-white/10 focus:border-white/30"
                     }`}
                   />
+                  <span className="spectral-rule spectral-rule--email" aria-hidden="true" />
                   {showEmailValidation && (
                     <p
                       id="contact-email-error"
@@ -370,8 +389,9 @@ const Contact = () => {
                     rows={5}
                     aria-label="Project message"
                     placeholder="Tell me about your project..."
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:border-white/30 focus:outline-none transition-all resize-none"
+                    className="block w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:border-white/30 focus:outline-none transition-all resize-none"
                   />
+                  <span className="spectral-rule spectral-rule--message" aria-hidden="true" />
                 </label>
               </motion.div>
 
@@ -402,6 +422,13 @@ const Contact = () => {
                     <span>Send Message</span>
                     <Send className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </>
+                )}
+                {sparks > 0 && (
+                  <span key={sparks} className="send-sparks" aria-hidden="true">
+                    {SPARKS.map((color, i) => (
+                      <i key={i} style={{ "--a": `${i * 30}deg`, "--c": color }} />
+                    ))}
+                  </span>
                 )}
               </motion.button>
             </form>

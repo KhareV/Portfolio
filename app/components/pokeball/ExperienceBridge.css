@@ -1,0 +1,123 @@
+.poke-bridge {
+  position: relative;
+  isolation: isolate;
+}
+.poke-page {
+  display: flow-root;
+  background: #fefffc;
+}
+.poke-bridge[data-ready] .poke-contact {
+  position: sticky;
+  top: var(--poke-contact-top);
+}
+.poke-bridge[data-ready] .poke-runway {
+  height: var(--poke-run);
+}
+.poke-stage {
+  position: fixed;
+  inset: 0;
+  height: var(--poke-height);
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.poke-stage[hidden] {
+  display: none;
+}
+.poke-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.poke-dialogue {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 10px 13px;
+  width: 139px;
+  min-height: 53px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: #fff9df;
+  border: 3px solid #282333;
+  box-shadow: 3px 3px 0 #272337;
+  color: #1f1d27;
+  font:
+    700 16px/1.15 ui-monospace,
+    monospace;
+  transform-origin: 0 40%;
+}
+.poke-dialogue::before {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  left: -8px;
+  top: 14px;
+  background: #fff9df;
+  border-left: 3px solid #282333;
+  border-bottom: 3px solid #282333;
+  transform: skew(18deg) rotate(39deg);
+}
+.poke-landing {
+  position: relative;
+  z-index: 3;
+}
+.poke-bridge[data-project] .poke-page {
+  transform-origin: var(--poke-pivot);
+  background: rgb(254 255 252 / var(--poke-paper));
+  clip-path: inset(0 0 max(0px, calc(100% - var(--poke-height))) 0);
+  pointer-events: none;
+}
+.poke-bridge[data-ready] #work,
+.poke-bridge[data-ready] #work h2,
+.poke-bridge[data-ready] .work-content,
+.poke-bridge[data-ready] .work-content_container {
+  opacity: 1 !important;
+}
+.poke-bridge[data-ready] #work h2,
+.poke-bridge[data-ready] .work-content {
+  transform: none !important;
+}
+.poke-bridge[data-project] #work h2,
+.poke-bridge[data-project] .work-canvas,
+.poke-bridge[data-project] .work-content_container p,
+.poke-bridge[data-project] .work-content_logo img {
+  opacity: var(--poke-ink) !important;
+}
+.poke-bridge[data-project] .work-content_container {
+  transition: none;
+}
+.poke-bridge[data-project] .work-content_bar {
+  background: color-mix(
+    in srgb,
+    #a6fdff calc(100% * var(--poke-light)),
+    #d8dfcd
+  );
+}
+.poke-bridge[data-project] .work-content {
+  background-color: rgb(248 250 244 / var(--poke-paper));
+  border-color: rgb(217 223 209 / var(--poke-paper));
+  box-shadow: 0 12px 28px rgb(63 86 42 / calc(0.08 * var(--poke-paper)));
+}
+.poke-bridge[data-project] .work-content_logo {
+  opacity: var(--poke-ink);
+}
+.poke-dialogue[data-side="below"]::before {
+  left: 16px;
+  top: -8px;
+  transform: rotate(132deg) skew(18deg);
+}
+
+@media (max-width: 639px) {
+  .poke-page #work {
+    margin-block-start: max(5rem, calc(env(safe-area-inset-top) + 4.75rem));
+    scroll-margin-block-start: 5rem;
+  }
+}
+
+/* The emerging Experience page is rescaled every frame while it lands. */
+.poke-bridge[data-project] .poke-page {
+  will-change: transform;
+}

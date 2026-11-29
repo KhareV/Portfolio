@@ -1,6 +1,6 @@
 // P-07/P-08/P-16/P-18: no offscreen rendering, no leaked contexts, no detached playing videos, idle settles.
 import { test, expect } from "@playwright/test";
-import { mockGithub, dismissConsentIfShown, scrollToId, DRAW_COUNTER } from "./helpers.mjs";
+import { mockGithub, dismissConsentIfShown, scrollToId, DRAW_COUNTER, offscreenDrawsDuring } from "./helpers.mjs";
 
 test.beforeEach(async ({ context }) => {
   await mockGithub(context);
@@ -13,19 +13,26 @@ const drawsDuring = async (page, ms) => {
   return (await page.evaluate(() => window.__draws)) - a;
 };
 
-test("no WebGL draws while every canvas is offscreen (at hero, after all stages)", async ({ page }) => {
+test("no WebGL draws from offscreen canvases (at hero, after all stages)", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
   await dismissConsentIfShown(page, 4000);
   await scrollToId(page, "projects");
   await page.waitForTimeout(3000);
-  expect(await drawsDuring(page, 1000)).toBeGreaterThan(30); // visible scene renders
+  // The desk at rest is static and draws only when something changes: scroll it.
+  const before = await page.evaluate(() => window.__draws);
+  for (let i = 0; i < 12; i++) {
+    await page.evaluate((dy) => window.scrollBy(0, dy), i % 2 ? -24 : 24);
+    await page.waitForTimeout(70);
+  }
+  expect((await page.evaluate(() => window.__draws)) - before).toBeGreaterThan(5); // visible scene renders
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(1500);
-  expect(await drawsDuring(page, 2000)).toBe(0);
+  // The hero's own neon heading may animate; every scene below it must be idle.
+  expect(await offscreenDrawsDuring(page, 2000)).toEqual([]);
 });
 
-test("About globe in/out cycling does not grow WebGL contexts or evict the project scene", async ({ page }) => {
+test("About holo card in/out cycling does not grow WebGL contexts or evict the project scene", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
   await dismissConsentIfShown(page, 4000);
@@ -34,43 +41,61 @@ test("About globe in/out cycling does not grow WebGL contexts or evict the proje
   const liveContexts = () => page.evaluate(() => (window.__glList || []).filter((gl) => !gl.isContextLost()).length);
   const warnings = [];
   page.on("console", (m) => { if (/Too many active WebGL contexts/i.test(m.text())) warnings.push(m.text()); });
-  const baseline = await liveContexts();
-  for (let i = 0; i < 10; i++) {
+  const cycle = async () => {
     await scrollToId(page, "about");
     await page.evaluate(() => window.scrollBy(0, 900));
     await page.waitForTimeout(700);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);
-  }
-  // The globe still remounts on every entry (its animate-in is part of the
-  // design) but each unmount must release its context: live contexts stay
-  // bounded and Chrome never has to evict one.
-  const after = await liveContexts();
-  expect(after - baseline).toBeLessThanOrEqual(1);
+  };
+  // The first visits mount About's scenes (lanyard, dither veil, then the holo
+  // card once its chunk arrives) once each.
+  const holo = page.locator("#about .holo-card[data-ready]");
+  for (let i = 0; i < 6 && (await holo.count()) === 0; i++) await cycle();
+  await expect(holo).toHaveCount(1);
+  const baseline = await liveContexts();
+  for (let i = 0; i < 10; i++) await cycle();
+  // Each scene keeps its single context (it stops drawing offscreen): cycling
+  // adds none, and Chrome never has to evict one.
+  await expect(page.locator("#about .holo-card[data-ready]")).toHaveCount(1);
+  expect(await liveContexts()).toBe(baseline);
   expect(warnings).toEqual([]);
   await scrollToId(page, "projects");
   await page.waitForTimeout(1500);
   const lost = await page.evaluate(() => {
-    const c = document.querySelector("#projects canvas");
+    const c = document.querySelector(".archive-desk canvas");
     const gl = c && (c.getContext("webgl2") || c.getContext("webgl"));
     return gl ? gl.isContextLost() : "no-canvas";
   });
   expect(lost).toBe(false);
 });
 
-test("switching projects leaves only the selected project video playing; none when offscreen", async ({ page }) => {
+test("rapid disk selections settle on one project; the choice survives scrolling away", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
   await dismissConsentIfShown(page, 4000);
   await scrollToId(page, "projects");
-  await page.waitForTimeout(2500);
-  const next = page.getByRole("button", { name: "Next project" });
-  for (let i = 0; i < 5; i++) { await next.click(); await page.waitForTimeout(900); }
-  const playing = await page.evaluate(() => [...(window.__videos || [])].filter((v) => !v.paused).length);
-  expect(playing).toBeLessThanOrEqual(1);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => [...(window.__videos || [])].filter((v) => !v.paused).length)).toBe(0);
+  await expect(page.locator(".archive-desk[data-painted]")).toHaveCount(1, { timeout: 20_000 });
+  const disks = page.getByRole("group", { name: "Select a project disk" }).getByRole("button");
+  await disks.nth(1).click();
+  await disks.nth(3).click();
+  await page.waitForTimeout(1200);
+  const state = () => page.evaluate(() => ({
+    title: document.querySelector(".work-copy h3").textContent,
+    pressed: document.querySelector(".disk-rack [aria-pressed=true] .bay-label").textContent,
+    screen: document.querySelector(".crt-position").getAttribute("aria-label"),
+    href: document.querySelector(".project-action").href,
+  }));
+  const chosen = await state();
+  expect(chosen.title).toBe("Pixabay Gallery");
+  expect(chosen.pressed).toBe(chosen.title);
+  expect(chosen.screen).toBe(chosen.title + " project preview");
+  expect(chosen.href).toContain("Pixabay-Gallery");
+  await scrollToId(page, "github");
+  await page.waitForTimeout(800);
+  await scrollToId(page, "projects");
+  await page.waitForTimeout(800);
+  expect(await state()).toEqual(chosen);
 });
 
 test("idle page settles: few animation callbacks at the hero after load", async ({ page }) => {

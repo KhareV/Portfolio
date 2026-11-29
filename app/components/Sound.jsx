@@ -147,7 +147,7 @@ const Sound = () => {
   return (
     <div className="text-white-800 fixed top-4 right-2.5 xs:right-4 z-50 group">
       {showModal && <Modal onClose={handleClose} toggle={handleConsent} />}
-      <audio ref={audioRef} loop preload="none">
+      <audio ref={audioRef} data-portfolio-soundtrack loop preload="none">
         {isAudioEnabled ? (
           <source
             src="/y2mate.com - Lil Peep  XXXTENTACION  Falling Down (1).mp3"

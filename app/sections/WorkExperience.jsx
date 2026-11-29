@@ -79,6 +79,13 @@ const WorkExperience = ({ disableHeavyVisuals = false }) => {
     }
   }, [isInView]);
 
+  useEffect(() => {
+    const section = sectionRef.current;
+    const prepare = () => setHasEnteredView(true);
+    section.addEventListener("prepare-experience", prepare);
+    return () => section.removeEventListener("prepare-experience", prepare);
+  }, []);
+
   const clearIdleAnimationTimer = useCallback(() => {
     if (idleAnimationTimerRef.current == null) {
       return;

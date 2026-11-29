@@ -2,7 +2,6 @@
 
 import React, {
   memo,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -20,6 +19,8 @@ import { cn } from "../styles/spacing.jsx";
 import { useLoadingContext } from "../contexts/LoadingContext";
 import { getDayPhase, getLocalClock, getLocalHour } from "../lib/dayPhase";
 import useIsClient from "../hooks/useIsClient";
+import useRuntimePerformanceMode from "../hooks/useRuntimePerformanceMode";
+import HeroNeonWord from "../components/HeroNeonWord.jsx";
 
 const HERO_BACKGROUNDS = {
   morning: "/newimages/cofounder-bg.avif",
@@ -30,6 +31,11 @@ const HERO_BACKGROUNDS = {
 
 const HERO_INTRO_TEXT = "Hello,\nI'm Vedant Khare.";
 const HERO_SCRIPT_WORD = "Hello";
+// After "Hello," is written, the neon "vice city" (Rockstar logo lettering) melts in
+// beside it (0.9 s), then the intro line types below. The pause lets the neon finish.
+const HERO_NEON_AFTER = "Hello,".length;
+const HERO_NEON_PAUSE_MS = 1100;
+const HERO_INTRO_LABEL = "Hello, Vice City. I'm Vedant Khare.";
 const HERO_TYPING_INTERVAL_MS = 55;
 const HERO_TYPING_START_DELAY_MS = 500;
 const HERO_OBSERVER_THRESHOLD = 0.3;
@@ -96,6 +102,8 @@ const Hero = () => {
   const [previousPhase, setPreviousPhase] = useState(null);
   const [typedIntro, setTypedIntro] = useState("");
   const [isTypingDone, setIsTypingDone] = useState(false);
+  const [isNeonShown, setIsNeonShown] = useState(false);
+  const { disableHeavyVisuals } = useRuntimePerformanceMode();
   const [shouldStartTyping, setShouldStartTyping] = useState(false);
   const [shouldMountChat, setShouldMountChat] = useState(false);
   const [isInitialBackgroundReady, setIsInitialBackgroundReady] =
@@ -280,6 +288,8 @@ const Hero = () => {
 
     setTypedIntro("");
     setIsTypingDone(false);
+    setIsNeonShown(false);
+    let pauseUntil = 0;
 
     const startDelay = window.setTimeout(() => {
       const step = (timestamp) => {
@@ -287,13 +297,26 @@ const Hero = () => {
           lastStepAt = timestamp;
         }
 
+        if (timestamp < pauseUntil) {
+          lastStepAt = timestamp;
+          rafId = window.requestAnimationFrame(step);
+          return;
+        }
+
         const elapsed = timestamp - lastStepAt;
 
         if (elapsed >= HERO_TYPING_INTERVAL_MS) {
           const stepCount = Math.floor(elapsed / HERO_TYPING_INTERVAL_MS);
-          cursor = Math.min(HERO_INTRO_TEXT.length, cursor + stepCount);
+          const limit =
+            cursor < HERO_NEON_AFTER ? HERO_NEON_AFTER : HERO_INTRO_TEXT.length;
+          cursor = Math.min(limit, cursor + stepCount);
           setTypedIntro(HERO_INTRO_TEXT.slice(0, cursor));
           lastStepAt = timestamp;
+
+          if (cursor === HERO_NEON_AFTER && pauseUntil === 0) {
+            setIsNeonShown(true);
+            pauseUntil = timestamp + HERO_NEON_PAUSE_MS;
+          }
 
           if (cursor >= HERO_INTRO_TEXT.length) {
             setIsTypingDone(true);
@@ -325,28 +348,46 @@ const Hero = () => {
     [dayPhase, previousPhase],
   );
 
-  const renderTypedLine = useCallback((line, index) => {
-    if (index !== 0 || !line) {
-      return line;
+  const typingCaret = (
+    <span className="ml-1 inline-block h-[0.95em] w-[2px] translate-y-[2px] animate-pulse bg-white/90 align-middle" />
+  );
+
+  const renderTypedLine = (line, index, isActiveLine) => {
+    const caret = isActiveLine ? typingCaret : null;
+    if (index !== 0) {
+      return (
+        <>
+          {line}
+          {caret}
+        </>
+      );
     }
 
     const scriptLength = Math.min(line.length, HERO_SCRIPT_WORD.length);
     const scriptPart = line.slice(0, scriptLength);
     const defaultPart = line.slice(scriptLength);
 
+    // The neon word's slot is always rendered, so "Hello, Vice City" keeps its
+    // final centred position while "Hello," is still being typed.
     return (
       <>
-        <span className="font-hero-script">{scriptPart}</span>
+        {scriptPart ? <span className="font-hero-script">{scriptPart}</span> : null}
         {defaultPart}
+        {caret}{" "}
+        <HeroNeonWord
+          show={isNeonShown}
+          neon={!disableHeavyVisuals}
+        />
       </>
     );
-  }, []);
+  };
 
   return (
     <section
       id="hero"
+      data-hero-phase={isClient ? dayPhase : undefined}
       className={cn(
-        "relative w-screen min-h-[180vh] md:min-h-[200vh] overflow-hidden text-white",
+        "relative w-screen min-h-[180vh] md:min-h-svh overflow-hidden text-white",
       )}
     >
       <div className="absolute inset-0 overflow-hidden">
@@ -355,6 +396,7 @@ const Hero = () => {
         {isClient && visibleBackgroundPhases.map((phase) => (
           <NextImage
             key={phase}
+            data-phase-plate={phase}
             src={HERO_BACKGROUNDS[phase]}
             alt=""
             aria-hidden="true"
@@ -381,12 +423,12 @@ const Hero = () => {
         ))}
       </div>
 
-      <div className="relative z-10 mx-auto flex min-h-[180vh] md:min-h-[200vh] w-full max-w-[1480px] flex-col items-center px-4 pb-0 pt-24 sm:px-8 md:px-12 md:pt-40">
+      <div className="relative z-10 mx-auto flex min-h-[180vh] md:min-h-svh w-full max-w-[1480px] flex-col items-center px-4 pb-0 pt-24 sm:px-8 md:px-12 md:pb-8 md:pt-40">
         <motion.h1
           ref={headingRef}
           // full name for assistive tech from the first render (SSR included);
           // an aria-label adds no painted text, so it cannot affect layout/LCP
-          aria-label={HERO_INTRO_TEXT.replace("\n", " ")}
+          aria-label={HERO_INTRO_LABEL}
           className="font-hero-display -mt-2 sm:-mt-4 md:-mt-8 mx-auto max-w-[860px] text-center text-[clamp(1.65rem,3.1vw,3.6rem)] leading-[1.15] text-white drop-shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
@@ -394,15 +436,16 @@ const Hero = () => {
         >
           {/* The typed text is visual only; the heading's name is the full intro. */}
           <span aria-hidden="true">
-            {typedLines.map((line, idx) => (
-              <React.Fragment key={idx}>
-                {renderTypedLine(line, idx)}
-                {idx < typedLines.length - 1 ? <br /> : null}
-              </React.Fragment>
-            ))}
-            {!isTypingDone ? (
-              <span className="ml-1 inline-block h-[0.95em] w-[2px] translate-y-[2px] animate-pulse bg-white/90 align-middle" />
-            ) : null}
+            <span className="block">
+              {renderTypedLine(typedLines[0], 0, !isTypingDone && typedLines.length === 1)}
+            </span>
+            <span className="grid">
+              <span className="invisible col-start-1 row-start-1">{HERO_INTRO_TEXT.split("\n")[1]}</span>
+              <span className="col-start-1 row-start-1">
+                {typedLines[1] ?? ""}
+                {!isTypingDone && typedLines.length > 1 ? typingCaret : null}
+              </span>
+            </span>
           </span>
         </motion.h1>
 

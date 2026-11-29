@@ -18,6 +18,11 @@ export default defineConfig({
   use: {
     baseURL: EXTERNAL || `http://localhost:${PORT}`,
     headless: process.env.PW_HEADLESS === "1",
+    // Headless Chromium on macOS can still draw on the GPU (Metal) instead of
+    // falling back to software WebGL; elsewhere these flags are ignored.
+    launchOptions: process.platform === "darwin" && process.env.PW_HEADLESS === "1"
+      ? { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] }
+      : {},
     timezoneId: "Asia/Kolkata",
     trace: "retain-on-failure",
   },

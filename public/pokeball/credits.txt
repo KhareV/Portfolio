@@ -1,0 +1,8 @@
+Pokemon Ash Ketchum
+Model by ijackprovostjr (https://sketchfab.com/ijackprovostjr)
+Source: https://sketchfab.com/3d-models/pokemon-ash-ketchum-9f9d0b1a7be9428bbbfbe9ba10d0f520
+License supplied with the model: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+trainer.glb is the original model. The portfolio adds the skeletal performance,
+camera choreography, lighting and articulated ball at runtime.

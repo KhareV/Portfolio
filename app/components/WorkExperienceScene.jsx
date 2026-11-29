@@ -20,6 +20,9 @@ const WorkExperienceScene = ({ developerRef, isActive }) => {
     <div className="work-canvas">
       <Canvas
         frameloop={isActive ? "always" : "never"}
+        // Measure layout size, not the transformed box: the Poke Ball landing
+        // scales this section, and the avatar must keep its real size.
+        resize={{ offsetSize: true }}
         dpr={[1, 1.35]}
         gl={glConfig}
         camera={{ position: [0, 0.2, 8], fov: 34 }}

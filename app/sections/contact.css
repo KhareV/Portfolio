@@ -1,0 +1,71 @@
+/* Let's Talk, as written by the Last Light bridge. --talk and --write are set
+   while the bridge runs; without it both default to 1 and nothing is hidden. */
+#contact .talk-char {
+  --k: clamp(0, calc((var(--talk, 1) * 14 - var(--i)) / 4), 1);
+  display: inline-block;
+  white-space: pre;
+  opacity: var(--k);
+  transform: translateY(calc((1 - var(--k)) * .32em));
+  filter: blur(calc((1 - var(--k)) * 7px));
+  text-shadow: calc((1 - var(--k)) * -6px) 0 rgb(255 90 78 / .7), calc((1 - var(--k)) * 6px) 0 rgb(74 168 255 / .7);
+}
+#contact .spectral-rule {
+  /* Written left to right, one rule after another, by a point of light. */
+  --w: clamp(0, calc((var(--write, 1) - var(--o, 0)) / .6), 1);
+  position: relative;
+  display: block;
+  height: 2px;
+  margin: -2px 12px 0;
+  border-radius: 2px;
+  background: var(--rule);
+  opacity: .82;
+  clip-path: inset(-12px calc((1 - var(--w)) * 100%) -12px 0);
+  pointer-events: none;
+  transition: opacity .35s ease, filter .35s ease, box-shadow .35s ease;
+}
+#contact .spectral-rule::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--w) * 100%);
+  width: 26px;
+  height: 10px;
+  border-radius: 50%;
+  translate: -100% -50%;
+  background: radial-gradient(closest-side, #fff, var(--glow) 45%, transparent);
+  opacity: clamp(0, calc(min(var(--w), 1 - var(--w)) * 12), 1);
+}
+#contact .spectral-rule--name { --rule: linear-gradient(90deg, #ff5a4e, #ff9f43); --glow: #ff7a48; }
+#contact .spectral-rule--email { --o: .2; --rule: linear-gradient(90deg, #ffe066, #5ee38f); --glow: #8fe06a; }
+#contact .spectral-rule--message { --o: .4; --rule: linear-gradient(90deg, #4aa8ff, #9b6bff); --glow: #7b86ff; }
+#contact :is(input, textarea):focus + .spectral-rule {
+  opacity: 1;
+  filter: brightness(1.3);
+  box-shadow: 0 0 12px var(--glow);
+}
+@media (prefers-reduced-motion: reduce) {
+  #contact .talk-char { filter: none; transform: none; text-shadow: none; }
+}
+#contact .send-sparks {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  pointer-events: none;
+}
+#contact .send-sparks i {
+  position: absolute;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+  transform: rotate(var(--a)) translateX(0) scaleX(.2);
+  opacity: 0;
+  animation: send-spark .75s cubic-bezier(.16, .84, .3, 1) forwards;
+}
+@keyframes send-spark {
+  15% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateX(150px) scaleX(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #contact .send-sparks { display: none; }
+}
