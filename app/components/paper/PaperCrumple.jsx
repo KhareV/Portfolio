@@ -77,6 +77,7 @@ export default function PaperCrumple() {
     const mounts = new MutationObserver(activate);
     function syncPlate() {
       const phase = hero.dataset.heroPhase;
+      room?.setPhase(phase);
       const element = hero.querySelector(`img[data-phase-plate="${phase}"]`);
       if (!element || disposed || (!near && !room)) return;
       // Use intrinsic pixels for the texture. A positioned next/image element

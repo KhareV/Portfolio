@@ -1,14 +1,18 @@
 import * as THREE from "three";
 
 import { furnishStudio } from "./paperStudio";
+import { createDaylight } from "./paperDaylight";
+import { createFrameGovernor } from "../../lib/frameGovernor";
 
 const ease = THREE.MathUtils.smootherstep;
 const mix = THREE.MathUtils.lerp;
 
 // A spun steel wastebasket, open at the rim so the descending sheet passes inside.
-function wastebasket(matcap) {
+function wastebasket(matcap, light) {
   const bin = new THREE.Group();
   const steel = new THREE.MeshMatcapMaterial({matcap, side: THREE.DoubleSide});
+  // The steel takes on the room's light: the same Color, eased with the phase.
+  steel.color = light;
   const profile = [
     [0.025, 0.055],
     [0.34, 0.055],
@@ -75,7 +79,9 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   matcap.colorSpace = THREE.SRGBColorSpace;
   matcap.needsUpdate = true;
   const floorY = -viewH * 0.425;
-  const bin = wastebasket(matcap);
+  // The room keeps the hero's time of day.
+  const daylight = createDaylight(hero.dataset.heroPhase || "afternoon");
+  const bin = wastebasket(matcap, daylight.bin);
   bin.position.set(-viewW * 0.345, floorY, -0.15);
   scene.add(bin);
 
@@ -104,7 +110,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   shadow.position.y += 0.004;
   scene.add(shadow);
 
-  const studio = furnishStudio(scene, viewW, viewH, studioImage);
+  const studio = furnishStudio(scene, viewW, viewH, studioImage, daylight);
   const plateInk = new THREE.Texture(ink);
   plateInk.colorSpace = THREE.SRGBColorSpace;
   plateInk.needsUpdate = true;
@@ -131,6 +137,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
         inkMap: { value: plateInk },
         cover: { value: new THREE.Vector2(1, 1) },
         lightMix: lighting,
+        roomLight: { value: daylight.paper },
         stock: { value: new THREE.Color(0xf6ebd6) },
       },
       vertexShader: `
@@ -149,6 +156,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
         uniform sampler2D inkMap;
         uniform vec2 cover;
         uniform float lightMix;
+        uniform vec3 roomLight;
         uniform vec3 stock;
         void main() {
           vec3 normal = normalize(cross(dFdx(viewPoint), dFdy(viewPoint)));
@@ -156,7 +164,8 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
           vec3 print = texture2D(printMap, (paperUv - 0.5) * cover + 0.5).rgb;
           ${overlay ? "vec4 ink = texture2D(inkMap, paperUv); print = mix(print, ink.rgb, ink.a);" : ""}
           vec3 color = gl_FrontFacing ? print : mix(stock, print, 0.12);
-          gl_FragColor = vec4(color * mix(1., light, lightMix), 1.);
+          // Flat on screen a page matches its section; folded, it is in the room's light.
+          gl_FragColor = vec4(color * mix(1., light, lightMix) * mix(vec3(1.), roomLight, lightMix / .82), 1.);
           #include <colorspace_fragment>
         }`,
     });
@@ -214,6 +223,12 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     const ratio = (width / heroHeight) / (image.naturalWidth / image.naturalHeight);
     home.cover.set(Math.min(1, ratio), Math.min(1, 1 / ratio));
   }
+  let basePixelRatio = 1;
+  const governor = createFrameGovernor((scale) => {
+    renderer.setPixelRatio(basePixelRatio * scale);
+    renderer.setSize(width, height, false);
+    needsRender = true;
+  });
   function measure() {
     width = root.clientWidth;
     height = window.innerHeight;
@@ -234,7 +249,8 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     shadow.position.x = bin.position.x - 0.22;
     studio.resize(viewW, viewH);
     updateCover();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1500000 / (width * height))));
+    basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1500000 / (width * height)));
+    renderer.setPixelRatio(basePixelRatio * governor.scale);
     renderer.setSize(width, height, false);
     needsRender = true;
     requestPaint();
@@ -307,6 +323,7 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     // The studio is stationary while a live page fills the viewport.
     const meshPose = position < homeEdge ? "home" : position >= aboutEdge ? "about" : "fold";
     if (needsRender || meshPose === "fold" || meshPose !== lastMeshPose) {
+      if (meshPose === "fold") governor.tick();
       renderer.render(scene, camera);
       lastMeshPose = meshPose;
       needsRender = false;
@@ -348,7 +365,22 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     needsRender = true;
     requestPaint();
   }
+  let fade = 0;
+  function easeDaylight(now) {
+    fade = daylight.step(now) ? requestAnimationFrame(easeDaylight) : 0;
+    needsRender = true;
+    requestPaint();
+  }
+  function setPhase(next) {
+    // Off screen the room simply changes; on screen it eases with the hero.
+    if (!daylight.set(next, !visible)) return;
+    needsRender = true;
+    if (visible && !fade) fade = requestAnimationFrame(easeDaylight);
+    requestPaint();
+  }
   function dispose() {
+    cancelAnimationFrame(fade);
+    governor.dispose();
     sizes.disconnect();
     observer.disconnect();
     observeScroll(false);
@@ -376,5 +408,5 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     renderer.forceContextLoss();
     canvas.remove();
   }
-  return { dispose, updatePlate };
+  return { dispose, updatePlate, setPhase };
 }
