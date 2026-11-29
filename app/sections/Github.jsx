@@ -1,292 +1,87 @@
 "use client";
-
-import Image from "next/image";
-import { memo, useMemo } from "react";
-
-import {
-  ContribBar,
-  DonutChart,
-  ImpactAreaChart,
-  RepoBarChart,
-} from "./github/charts";
-import { RepoCard, StatCard } from "./github/cards";
-import { SKILL_GROUPS } from "./github/constants";
+import {useCallback,useEffect,useRef,useState} from "react";
+import {ArrowUpRight, Github as GitIcon} from "lucide-react";
 import useGithubData from "./github/useGithubData";
+import CalendarPlate from "../components/archive/CalendarPlate";
+import RepositoryIndex from "../components/archive/RepositoryIndex";
+import ProjectDesk,{projects} from "../components/archive/ProjectDesk";
+import snapshot from "../components/archive/calendar.snapshot.json";
+import repoSnapshot from "../components/archive/repos.snapshot.json";
+import "../components/archive/desk.css";
 
-// Premium panel styling
-const PANEL_CLASSNAME =
-  "group/panel relative overflow-hidden rounded-3xl border border-slate-200/60 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-all duration-500 hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)]";
-
-const Github = () => {
-  const {
-    username,
-    user,
-    repos,
-    topRepos,
-    langData,
-    totalStars,
-    loading,
-    error,
-    fromCache,
-    isRefreshing,
-    refreshFailed,
-  } = useGithubData();
-  const skillGroups = useMemo(() => Object.entries(SKILL_GROUPS), []);
-  const showAnalytics = repos.length > 1;
-
-  if (loading) {
-    return (
-      <section className="w-full bg-[#FAFAFA] py-16 sm:py-24 relative overflow-hidden">
-        <div className="mx-auto w-full max-w-[1280px] rounded-3xl border border-slate-200/60 bg-white/50 backdrop-blur-sm p-6 shadow-sm">
-          <div className="grid place-items-center py-20" role="status">
-            <div className="mb-4 h-12 w-12 animate-spin rounded-full border-[3px] border-slate-100 border-t-emerald-500 shadow-sm" />
-            <p className="text-sm font-medium text-slate-400 tracking-wide">
-              Syncing GitHub ecosystem...
-            </p>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  if (error) {
-    return (
-      <section className="w-full bg-[#FAFAFA] py-16">
-        <div className="mx-auto w-full max-w-[1280px] rounded-3xl border border-slate-200 bg-white p-6">
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/50 px-5 py-10 text-center">
-            <p className="text-sm font-semibold text-rose-700">{error}</p>
-            <p className="mt-2 text-xs text-rose-500">
-              Could not sync with the GitHub API at this time.
-            </p>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section
-      className="relative w-full overflow-hidden bg-slate-50 py-16 sm:py-24"
-      aria-label="GitHub analytics section"
-    >
-      {/* Absolute Dot Grid Background */}
-      <div className="absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px][mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,#000_70%,transparent_100%)] opacity-30" />
-
-      <div className="relative mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-2">
-            <span className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-emerald-600">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
-              </span>
-              Developer Metrics
-            </span>
-            <h2 className="text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
-              GitHub Stats
-            </h2>
-          </div>
-
-          <div className="text-xs font-medium" aria-live="polite">
-            {isRefreshing ? (
-              <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-slate-500 shadow-sm">
-                <div className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />
-                Refreshing...
-              </span>
-            ) : fromCache ? (
-              <span className="flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-4 py-2 text-emerald-700 shadow-sm">
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-                {refreshFailed ? "Cached data" : "Up to date"}
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Profile Card */}
-        <div
-          className={`${PANEL_CLASSNAME} mb-6 flex flex-wrap items-center gap-6 sm:p-8`}
-        >
-          {user?.avatar_url && (
-            <a
-              href={`https://github.com/${username}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group/avatar relative shrink-0 rounded-full"
-            >
-              <div className="absolute -inset-1 rounded-full bg-gradient-to-tr from-emerald-500 to-sky-400 opacity-0 blur transition-all duration-500 group-hover/avatar:opacity-40" />
-              <Image
-                src={user.avatar_url}
-                alt={username}
-                width={80}
-                height={80}
-                sizes="80px"
-                className="relative z-10 rounded-full ring-4 ring-white shadow-md transition-transform duration-500 group-hover/avatar:scale-105"
-              />
-            </a>
-          )}
-
-          <div className="min-w-[180px] flex-1">
-            <h3 className="text-2xl font-bold tracking-tight text-slate-900">
-              {user?.name || username}
-            </h3>
-            <a
-              href={`https://github.com/${username}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 mt-1 font-mono text-sm font-semibold text-emerald-600 transition-colors hover:text-emerald-500"
-            >
-              @{username}
-            </a>
-            {user?.bio && (
-              <p className="mt-3 text-sm leading-relaxed text-slate-500 max-w-xl">
-                {user.bio}
-              </p>
-            )}
-          </div>
-
-          {showAnalytics && (
-            <div className="w-full max-w-[240px] sm:w-[240px]">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
-                Activity Sparkline
-              </p>
-              <ContribBar repos={repos} />
-            </div>
-          )}
-        </div>
-
-        {/* Stat Grid */}
-        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            label="Repositories"
-            value={user?.public_repos}
-            accent="#10B981"
-            link={`https://github.com/${username}?tab=repositories`}
-          />
-          <StatCard
-            label="Total Stars"
-            value={totalStars}
-            accent="#0ea5e9"
-            link={`https://github.com/${username}?tab=repositories&sort=stargazers`}
-          />
-          <StatCard
-            label="Followers"
-            value={user?.followers}
-            accent="#f97316"
-            link={`https://github.com/${username}?tab=followers`}
-          />
-          <StatCard
-            label="Following"
-            value={user?.following}
-            accent="#8b5cf6"
-            link={`https://github.com/${username}?tab=following`}
-          />
-        </div>
-
-        {/* Charts Grid */}
-        <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <article className={PANEL_CLASSNAME}>
-            <h3 className="mb-6 text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400">
-              Star Distribution
-            </h3>
-            <RepoBarChart repos={repos} />
-          </article>
-          <article className={PANEL_CLASSNAME}>
-            <h3 className="mb-6 text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400">
-              Impact Spectrum
-            </h3>
-            <ImpactAreaChart repos={repos} />
-          </article>
-        </div>
-
-        {/* Bottom Split Grid */}
-        <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
-          <article className={PANEL_CLASSNAME}>
-            <h3 className="mb-8 text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400">
-              Languages
-            </h3>
-            <div className="mb-8 flex justify-center">
-              <DonutChart data={langData} size={170} />
-            </div>
-            <div className="flex flex-col gap-3.5">
-              {langData.map((lang) => (
-                <div key={lang.name} className="group flex items-center gap-3">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full shadow-sm transition-transform duration-300 group-hover:scale-125"
-                    style={{ background: lang.color }}
-                  />
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-700 transition-colors group-hover:text-slate-950">
-                    {lang.name}
-                  </span>
-                  <div className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full transition-all duration-700"
-                      style={{ width: `${lang.pct}%`, background: lang.color }}
-                    />
-                  </div>
-                  <span className="w-9 text-right font-mono text-[11px] text-slate-400 group-hover:text-slate-600">
-                    {lang.pct}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          </article>
-
-          <article>
-            <h3 className="mb-4 px-2 text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400">
-              Top Repositories
-            </h3>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {topRepos.map((repo) => (
-                <RepoCard key={repo.id} repo={repo} />
-              ))}
-            </div>
-          </article>
-        </div>
-
-        {/* Technologies / Skills */}
-        <article className={PANEL_CLASSNAME}>
-          <h3 className="mb-6 text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400">
-            Ecosystem &amp; Tools
-          </h3>
-          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-4">
-            {skillGroups.map(([group, items]) => (
-              <div key={group}>
-                <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.15em] text-emerald-600">
-                  {group}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {items.map((skill) => (
-                    <span
-                      key={skill.name}
-                      className="group flex cursor-default items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/50 px-3 py-1.5 text-[12px] font-medium text-slate-600 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:text-slate-900 hover:shadow-md"
-                    >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full shadow-[inset_0_1px_1px_rgba(0,0,0,0.1)] transition-transform duration-300 group-hover:scale-150"
-                        style={{ backgroundColor: skill.color }}
-                      />
-                      {skill.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-      </div>
-    </section>
-  );
-};
-
-export default memo(Github);
+export default function Github(){
+  const root=useRef(null), controller=useRef(null), artwork=useRef(null);
+  const [calendar,setCalendar]=useState(snapshot),[art,setArt]=useState(null);
+  const [selected,setSelected]=useState(null),[active,setActive]=useState(0);
+  const activeRef=useRef(0), motion=useRef(false);
+  const data=useGithubData(repoSnapshot);
+  const archive=data.user ? data : {...repoSnapshot,username:data.username};
+  const commit=useCallback(i=>{activeRef.current=i;setActive(i)},[]);
+  const onArtwork=useCallback(next=>{artwork.current=next;setArt(next);controller.current?.setCalendar(next)},[]);
+  useEffect(()=>{
+    const abort=new AbortController();
+    const key="kharev-contribution-calendar";
+    let latest=snapshot;
+    try {
+      const saved=JSON.parse(localStorage.getItem(key));
+      if(saved?.asOf>=snapshot.asOf && Array.isArray(saved.days) && saved.days.length>=350 &&
+        saved.days.every(d=>Array.isArray(d) && /^\d{4}-\d{2}-\d{2}$/.test(d[0]) && Number.isInteger(d[1]) && d[1]>=0 && Number.isInteger(d[2]) && d[2]>=0 && d[2]<=4)){
+        latest=saved;setCalendar(saved);
+      }
+    }catch { /* Storage is optional. */ }
+    fetch("/api/contributions",{signal:abort.signal}).then(r=>r.ok?r.json():null).then(next=>{
+      if(next?.days?.length && next.asOf>=latest.asOf){
+        setCalendar(next);
+        try { localStorage.setItem(key,JSON.stringify(next)) }catch { /* Private browsing. */ }
+      }
+    }).catch(()=>{});
+    return ()=>abort.abort();
+  },[]);
+  useEffect(()=>{
+    const el=root.current;
+    const media=matchMedia("(prefers-reduced-motion: reduce)");
+    let generation=0, near=false, loading=false;
+    function stop(){
+      generation++;loading=false;controller.current?.dispose();controller.current=null;
+      el.removeAttribute("data-scene");
+    }
+    async function start(){
+      motion.current=media.matches;
+      if(media.matches){stop();return}
+      if(!near || controller.current || loading)return;
+      const run=++generation;
+      loading=true;
+      try {
+        const {createDesk}=await import("../components/archive/scene");
+        if(run!==generation)return;
+        const desk=await createDesk(el,projects,activeRef.current,commit,stop);
+        if(run!==generation){desk.dispose();return}
+        controller.current=desk;
+        if(artwork.current)desk.setCalendar(artwork.current);
+        desk.mount();
+      }catch{if(run===generation)stop()}
+      finally{if(run===generation)loading=false}
+    }
+    const observer=new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near)start()},{rootMargin:"140% 0px"});
+    observer.observe(el);media.addEventListener("change",start);
+    return ()=>{observer.disconnect();media.removeEventListener("change",start);stop()};
+  },[commit]);
+  function choose(i){if(controller.current && !motion.current)controller.current.select(i);else commit(i)}
+  const base='https://github.com/'+data.username;
+  const metrics=[["Repositories",archive.user.public_repos,"repositories"],["Stars",archive.totalStars,"repositories"],["Followers",archive.user.followers,"followers"],["Following",archive.user.following,"following"]];
+  return <div className="archive-desk" ref={root}>
+    <div className="desk-light" aria-hidden="true"/>
+    <div className="optics-rail" aria-hidden="true"><div className="optics-stage"/></div>
+    <div className="archive-reading">
+      <header className="archive-mast">
+        <h2>The Code Archive</h2>
+        <div className="archive-byline">{archive.user.name || "Vedant Khare"} <i>/</i> <a href={base} target="_blank" rel="noreferrer"><GitIcon size={16}/> github.com/{data.username} <ArrowUpRight size={13}/></a></div>
+        <div className="profile-totals">{metrics.map(([label,value,tab])=><a key={label} href={base+'?tab='+tab} target="_blank" rel="noreferrer"><b>{value}</b>{label}</a>)}</div>
+      </header>
+      <CalendarPlate days={calendar.days} onArtwork={onArtwork} selected={selected} onSelect={setSelected}/>
+      <RepositoryIndex data={archive} art={art} selected={selected} calendar={calendar}/>
+    </div>
+    <div className="archive-travel" aria-hidden="true"/>
+    <ProjectDesk active={active} choose={choose}/>
+  </div>
+}
