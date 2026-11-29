@@ -1,32 +1,30 @@
 "use client";
 
 import { useState, useEffect, useRef, memo, useCallback } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Sparkles, Terminal } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Feather, RotateCw } from "lucide-react";
 import { useMessage } from "../contexts/MessageContext";
-import { cn } from "../styles/spacing.jsx";
+import "./Chatbox.css";
 
 const funFacts = [
-  "Started out aiming for civil engineering, explored optometry, and eventually found my edge in full-stack development.",
+  "Away from the keyboard, I play piano. I earned my Grade 3 certificate from Trinity College London.",
   "Software Engineer Intern at Walmart Global Tech (Sparkplug, May - Jul 2026); joining full-time as a Software Development Engineer in Jan 2027.",
   "Secured 3rd place at the Spectrum National Level Hackathon.",
   "Smart India Hackathon Finalist with MedWE (healthcare + blockchain platform).",
   "Ranked 19th out of 2000+ teams in the Devshouse Hackathon.",
-  "District-level football player with a competitive mindset.",
-  "Plays the piano with Grade 3 Trinity College London certification.",
-  "Builds full-stack + blockchain systems solving real-world problems.",
+  "I played football at district level.",
+  "Before choosing computer science, I considered civil engineering and explored optometry.",
 ];
 
 const starterQuestions = [
-  "tell me about yourself",
-  "what projects have you built?",
-  "what are your strongest skills?",
-  "how can i contact you?",
+  ["About me", "Tell me about yourself"],
+  ["Projects", "What projects have you built?"],
+  ["Skills", "What are your strongest skills?"],
+  ["Contact", "How can I contact you?"],
 ];
 
-const AUTO_QUESTION = "tell me about yourself";
+const AUTO_QUESTION = "Tell me about yourself.";
 const AUTO_ANSWER =
-  "hi i am vedant khare. i study computer science at VIT Chennai. i have built 40+ projects, won multiple hackathons, and focus on full-stack development, blockchain, and AI integration.";
+  "Hi, I’m Vedant Khare. I study computer science at VIT Chennai. I’ve built 40+ projects, won multiple hackathons, and work across full-stack development, blockchain, and AI.";
 
 const CHAT_REQUEST_TIMEOUT_MS = 20000;
 const CONNECTION_ERROR_ANSWER =
@@ -81,6 +79,12 @@ const ChatBox = () => {
       return;
     }
 
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setAutoAnswerText(AUTO_ANSWER);
+      setAutoAnswerDone(true);
+      return;
+    }
+
     let intervalId;
     const startDelay = window.setTimeout(() => {
       let cursor = 0;
@@ -100,14 +104,6 @@ const ChatBox = () => {
       window.clearInterval(intervalId);
     };
   }, [messages.length]);
-
-  useEffect(() => {
-    const interval = window.setInterval(
-      () => setFactIndex((prev) => (prev + 1) % funFacts.length),
-      4500,
-    );
-    return () => window.clearInterval(interval);
-  }, []);
 
   const getResponse = useCallback(async (question) => {
     const controller = new AbortController();
@@ -188,216 +184,62 @@ const ChatBox = () => {
   );
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/80 shadow-2xl">
-      {/* Subtle top glow */}
-      <div className="absolute inset-x-0 -top-px h-px w-full bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent" />
-
-      {/* HEADER */}
-      <div className="flex items-center justify-between border-b border-white/5 bg-white/[0.02] px-6 py-5">
+    <section className="ask-desk" aria-labelledby="ask-heading">
+      <div className="ask-letterhead">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-hero-serif text-lg font-medium text-white tracking-wide">
-              Ask Vedant
-            </h2>
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Ask about projects, skills, or experience.
-          </p>
-        </div>
-        <div className="grid h-10 w-10 place-items-center rounded-full bg-white/5 border border-white/10 shadow-inner">
-          <Terminal size={18} className="text-emerald-400" />
+          <p className="ask-imprint"><Feather size={13} aria-hidden="true" /> Portfolio AI</p>
+          <h2 id="ask-heading">Ask <em>Vedant.</em></h2>
         </div>
       </div>
 
-      {/* FUN FACT TICKER */}
-      <div className="border-b border-white/5 bg-black/20 px-6 py-3">
-        <div className="flex items-center gap-2 mb-1.5">
-          <Sparkles size={12} className="text-amber-400" />
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
-            Fun Fact
-          </p>
-        </div>
-        <div className="min-h-[20px] overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.p
-              key={factIndex}
-              className="text-sm font-medium text-slate-300 leading-snug"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-            >
-              {funFacts[factIndex]}
-            </motion.p>
-          </AnimatePresence>
-        </div>
+      <div className="ask-fact">
+        <div><span>Field note</span><p aria-live="polite">{funFacts[factIndex]}</p></div>
+        <button type="button" aria-label="Next fact about Vedant"
+          onClick={() => setFactIndex(index => (index + 1) % funFacts.length)}>
+          <RotateCw size={15} aria-hidden="true" />
+        </button>
       </div>
 
-      {/* CHAT AREA */}
-      <div
-        ref={chatboxRef}
-        data-lenis-prevent
-        role="log"
-        aria-live="polite"
-        aria-busy={isAutoIntroTyping || isLoading}
-        className={cn(
-          "flex-1 min-h-0 space-y-6 p-6",
-          isAutoIntroTyping ? "overflow-y-hidden" : "overflow-y-auto",
-          /* Sleek Custom Scrollbar */
-          "[&::-webkit-scrollbar]:w-1.5[&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20",
-        )}
-      >
-        {/* AUTO INTRO MESSAGE */}
+      <div ref={chatboxRef} data-lenis-prevent role="log" aria-live="polite"
+        aria-busy={isAutoIntroTyping || isLoading} aria-label="Conversation with Vedant’s assistant"
+        className="ask-transcript" tabIndex={0}>
         {messages.length === 0 ? (
-          <motion.div
-            className="flex flex-col gap-4"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-          >
-            {/* User Bubble */}
-            <div className="max-w-[85%] self-end rounded-2xl rounded-tr-sm bg-emerald-500/15 border border-emerald-500/20 px-4 py-2.5 text-[13px] leading-relaxed text-emerald-50 shadow-sm">
-              {AUTO_QUESTION}
+          <div className="ask-exchange">
+            <p className="ask-question">{AUTO_QUESTION}</p>
+            <div className="ask-answer">{autoAnswerText}{!autoAnswerDone && <span className="ask-caret" />}</div>
+          </div>
+        ) : messages.map(({ id, question, answer }) => (
+          <div className="ask-exchange" key={id}>
+            <p className="ask-question">{question}</p>
+            <div className="ask-answer">
+              {answer === "Thinking..." ? <span className="ask-thinking">Thinking…</span>
+                : <div dangerouslySetInnerHTML={{ __html: answer }} />}
             </div>
-            {/* AI Bubble */}
-            <div className="max-w-[85%] self-start rounded-2xl rounded-tl-sm bg-white/5 border border-white/10 px-4 py-2.5 text-[13px] leading-relaxed text-slate-200 shadow-sm">
-              {autoAnswerText}
-              {!autoAnswerDone && (
-                <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-400 align-middle rounded-full shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              )}
-            </div>
-          </motion.div>
-        ) : null}
-
-        {/* ACTUAL MESSAGES */}
-        {messages.map(({ question, answer }, index) => (
-          <div className="flex flex-col gap-4" key={index}>
-            {/* User Bubble */}
-            <motion.div
-              initial={{
-                opacity: 0,
-                scale: 0.95,
-                transformOrigin: "bottom right",
-              }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="max-w-[85%] self-end rounded-2xl rounded-tr-sm bg-emerald-500/15 border border-emerald-500/20 px-4 py-2.5 text-[13px] leading-relaxed text-emerald-50 shadow-sm"
-            >
-              {question}
-            </motion.div>
-
-            {/* AI Bubble */}
-            <motion.div
-              initial={{
-                opacity: 0,
-                scale: 0.95,
-                transformOrigin: "bottom left",
-              }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.1 }}
-              className="max-w-[85%] self-start rounded-2xl rounded-tl-sm bg-white/5 border border-white/10 px-4 py-3 text-[13px] leading-relaxed text-slate-200 shadow-sm [&>p]:mb-2[&>p:last-child]:mb-0 [&>a]:text-emerald-400 [&>a]:underline[&>a]:underline-offset-2"
-            >
-              {answer === "Thinking..." ? (
-                <div className="flex items-center gap-1.5 h-5 px-1">
-                  <motion.div
-                    className="h-1.5 w-1.5 rounded-full bg-slate-400"
-                    animate={{ y: [0, -4, 0] }}
-                    transition={{ duration: 0.6, repeat: Infinity, delay: 0 }}
-                  />
-                  <motion.div
-                    className="h-1.5 w-1.5 rounded-full bg-slate-400"
-                    animate={{ y: [0, -4, 0] }}
-                    transition={{ duration: 0.6, repeat: Infinity, delay: 0.2 }}
-                  />
-                  <motion.div
-                    className="h-1.5 w-1.5 rounded-full bg-slate-400"
-                    animate={{ y: [0, -4, 0] }}
-                    transition={{ duration: 0.6, repeat: Infinity, delay: 0.4 }}
-                  />
-                </div>
-              ) : (
-                <div dangerouslySetInnerHTML={{ __html: answer }} />
-              )}
-            </motion.div>
           </div>
         ))}
       </div>
 
-      {/* INPUT AREA */}
-      <div className="border-t border-white/5 bg-black/20 p-4 sm:p-6">
-        {/* Starter Prompts */}
-        <div className="mb-4 flex flex-wrap gap-2">
-          {starterQuestions.map((question) => (
-            <button
-              key={question}
-              type="button"
-              onClick={() => askQuestion(question)}
-              disabled={isLoading}
-              className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-slate-300 transition-all hover:bg-white/10 hover:text-white disabled:opacity-50 active:scale-95"
-            >
-              {question}
-            </button>
+      <div className="ask-compose">
+        <div className="ask-prompts" aria-label="Suggested questions" role="group">
+          {starterQuestions.map(([label, question]) => (
+            <button key={label} type="button" onClick={() => askQuestion(question)} disabled={isLoading}
+              aria-label={question}>{label} <ArrowUpRight size={11} aria-hidden="true" /></button>
           ))}
         </div>
-
-        {/* Input Field */}
-        <form className="relative flex items-center" onSubmit={handleSubmit}>
-          <input
-            value={currMsg}
-            className="h-12 w-full rounded-full border border-white/10 bg-black/40 pl-5 pr-12 text-sm text-white placeholder:text-slate-500 shadow-inner focus:border-emerald-500/50 focus:outline-none focus:ring-1 focus:ring-emerald-500/50 transition-all"
-            type="text"
-            placeholder="Ask me anything..."
-            aria-label="Ask me anything..."
-            maxLength={1000}
-            onChange={(e) => setCurrMsg(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={isLoading || !currMsg.trim()}
-            aria-label="Send message"
-            className={cn(
-              "absolute right-1.5 grid h-9 w-9 place-items-center rounded-full transition-all duration-300",
-              currMsg.trim() && !isLoading
-                ? "bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)] hover:bg-emerald-400"
-                : "bg-white/10 text-slate-500 cursor-not-allowed",
-            )}
-          >
-            <ArrowUp size={16} strokeWidth={2.5} />
+        <form onSubmit={handleSubmit}>
+          <input value={currMsg} type="text" placeholder="Ask me anything..." aria-label="Ask me anything..."
+            maxLength={1000} onChange={event => setCurrMsg(event.target.value)} />
+          <button type="submit" disabled={isLoading || !currMsg.trim()} aria-label="Send message">
+            <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
-
-        {/* Footer Links */}
-        <div className="mt-4 flex flex-wrap justify-center gap-4 text-[11px] font-medium text-slate-500">
-          <a
-            href="https://www.linkedin.com/in/kharevedant05/"
-            target="_blank"
-            rel="noreferrer"
-            className="transition-colors hover:text-emerald-400"
-          >
-            LinkedIn
-          </a>
-          <span className="w-1 h-1 rounded-full bg-slate-700 self-center" />
-          <a
-            href="https://github.com/KhareV"
-            target="_blank"
-            rel="noreferrer"
-            className="transition-colors hover:text-emerald-400"
-          >
-            GitHub
-          </a>
-          <span className="w-1 h-1 rounded-full bg-slate-700 self-center" />
-          <a
-            href="mailto:kharevedant05@gmail.com"
-            className="transition-colors hover:text-emerald-400"
-          >
-            Email
-          </a>
+        <div className="ask-links">
+          <a href="https://www.linkedin.com/in/kharevedant05/" target="_blank" rel="noreferrer">LinkedIn</a>
+          <a href="https://github.com/KhareV" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="mailto:kharevedant05@gmail.com">Email</a>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 
