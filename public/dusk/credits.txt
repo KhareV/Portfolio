@@ -1,0 +1,15 @@
+Last Light (Selected Work → Let's Talk)
+
+3.5" High Density Floppy Disk | FREE VERSION by Kami Rapacz
+https://sketchfab.com/3d-models/35-high-density-floppy-disk-free-version-daaf642dbd084517a371b3ba03453a5f
+Creative Commons Attribution-NonCommercial 4.0 International
+http://creativecommons.org/licenses/by-nc/4.0/
+Textures resized to 1024 px and re-encoded as WebP; geometry Draco-compressed. The printed label is replaced with each project's own.
+
+Banker's Lamp (Luminária de Mesa) by ArthurBoni
+https://sketchfab.com/3d-models/bankers-lamp-luminaria-de-mesa-8bf915a5bbaf48feab4397cffba75df1
+Creative Commons Attribution-NonCommercial 4.0 International
+http://creativecommons.org/licenses/by-nc/4.0/
+Converted to metal/roughness, simplified to about 26k triangles, textures resized to 1024 px (WebP); Draco-compressed.
+
+VT323 by Peter Hull, SIL Open Font License 1.1 (Google Fonts).

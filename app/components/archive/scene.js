@@ -1,8 +1,13 @@
 import * as T from "three";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {DRACOLoader} from "three/addons/loaders/DRACOLoader.js";
 import {makeComputer,makeDisks,SCREEN} from "./objects";
 import {makeGlass} from "./glass";
+import {prepareFloppy,floppyFactory} from "./floppy";
+import {createDusk} from "./dusk";
 import {jumpTo} from "../../lib/scrollOwner";
+import {DRACO_DECODER_PATH} from "../../lib/assetPaths.js";
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const mix=T.MathUtils.lerp;
@@ -53,19 +58,42 @@ function sheetHardware(){
     caps.forEach((s,i)=>{s.scale.setScalar(r);s.position.set((i%2?1:-1)*(w/2-r-5),(i<2?1:-1)*(h/2-r-4),1.7)})}};
 }
 
+// Paper labels for the disks; the blank one is an invitation.
+function diskLabel(name,color,blank){
+  const canvas=document.createElement('canvas');canvas.width=468;canvas.height=300;
+  const c=canvas.getContext('2d');
+  c.fillStyle='#ece2cc';c.fillRect(0,0,468,300);
+  c.strokeStyle='#bcc6d4';c.lineWidth=1.5;
+  for(let y=158;y<292;y+=32){c.beginPath();c.moveTo(20,y);c.lineTo(448,y);c.stroke();}
+  if(blank){
+    c.fillStyle='#2b2c27';c.font='italic 84px Georgia, serif';c.fillText('yours?',34,128);
+    c.font='21px ui-monospace, Menlo, monospace';c.fillStyle='#6e6857';c.fillText('NEW PROJECT · 1.44 MB',36,272);
+  }else{
+    c.fillStyle=color;c.fillRect(0,0,468,24);
+    c.fillStyle='#262b22';c.font='76px Georgia, serif';c.fillText(name,26,124,416);
+    c.font='26px ui-monospace, Menlo, monospace';c.fillStyle='#5b5648';c.fillText('VEDANT KHARE',30,270);
+  }
+  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex;
+}
+
 export async function createDesk(root,projects,initial,commit,fail){
   const $=s=>root.querySelector(s), stage=$(".optics-stage"),plate=$(".archive-plate"),wrap=$(".archive-plate-wrap"),reading=$(".archive-reading"),index=$(".archive-index"),landing=$(".project-landing"),composition=$(".project-composition"),monitor=$(".crt-position"),travel=$(".archive-travel");
+  const workCopy=$(".work-copy"),rack=$(".disk-rack"),notes=$(".project-notes");
   const bays=Array.from(root.querySelectorAll(".disk-art"));
+  const small0=matchMedia("(max-width: 760px)").matches;
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
   renderer.setClearColor(0,0);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
+  renderer.domElement.style.cssText="display:block;width:100%;height:100%";
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,2,10000);
   const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pmrem.fromScene(room,.025);
   scene.environment=env.texture;scene.environmentIntensity=.51;room.dispose();pmrem.dispose();
-  scene.add(new T.HemisphereLight(0xfff6dc,0x71695a,1.02));
+  const hemi=new T.HemisphereLight(0xfff6dc,0x71695a,1.02);scene.add(hemi);
   const key=new T.DirectionalLight(0xffebce,1.82);key.position.set(-4,6,5);scene.add(key);
   const fill=new T.DirectionalLight(0xdde9e5,.32);fill.position.set(5,1,2);scene.add(fill);
-  const hardware=sheetHardware(),glass=makeGlass(),u=glass.uniforms,crt=makeComputer(),disks=makeDisks(projects);
-  scene.add(hardware.group,glass.group,crt.body,...disks);
+  const keyDay=new T.Color(0xffebce),keyDusk=new T.Color(0xff9c58);
+  const hardware=sheetHardware(),glass=makeGlass(),u=glass.uniforms,crt=makeComputer();
+  const ledGreen=crt.led.material.color.clone(),ledGlow=crt.led.material.emissive.clone(),amber=new T.Color('#ffb648');
+  scene.add(hardware.group,glass.group,crt.body);
   const wide=shadowTexture(true),tight=shadowTexture(false);
   const contact=shadow(scene,tight),cast=shadow(scene,wide),bounce=shadow(scene,wide);
   bounce.material.map=wide.clone();bounce.material.map.needsUpdate=true;bounce.material.color.set('#94f76d');bounce.material.blending=T.AdditiveBlending;
@@ -73,13 +101,48 @@ export async function createDesk(root,projects,initial,commit,fail){
   floorContact.rotation.x=floorCast.rotation.x=-Math.PI/2;
   floorContact.position.set(.02,-2.124,-.64);floorContact.scale.set(5.73,3.12,1);
   floorCast.position.set(.53,-2.14,-.95);floorCast.scale.set(7.66,5.93,1);
-  let captures=[];
-  const loader=new T.TextureLoader();
-  try {captures=await Promise.all(projects.map(async p=>{const t=await loader.loadAsync(p.preview);t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t}))}
-  catch(error){renderer.dispose();env.dispose();throw error}
-  let active=initial,swap=null,art=null,layout=null,frame=0,near=false,disposed=false;
+  const lampShadow=shadow(crt.body,tight);lampShadow.rotation.x=-Math.PI/2;
+  lampShadow.position.set(-3.3,-2.13,-1.62);lampShadow.scale.set(2.1,1.5,1);lampShadow.visible=false;
+
+  const loader=new GLTFLoader(),draco=new DRACOLoader().setDecoderPath(DRACO_DECODER_PATH).setWorkerLimit(1);
+  loader.setDRACOLoader(draco);
+  const textures=new T.TextureLoader();
+  let captures=[],floppy=null,lampModel=null;
+  try {
+    [captures,floppy,lampModel]=await Promise.all([
+      Promise.all(projects.map(async p=>{const t=await textures.loadAsync(p.preview);t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t})),
+      loader.loadAsync('/dusk/floppy.glb').catch(()=>null),
+      small0?null:loader.loadAsync('/dusk/lamp.glb').catch(()=>null),
+    ]);
+  }catch(error){renderer.dispose();env.dispose();draco.dispose();throw error}
+  draco.dispose();
+
+  // Disks: the downloaded floppy when it loads, the modelled ones otherwise.
+  const labels=[];
+  let make=null;
+  try {if(floppy)make=floppyFactory(prepareFloppy(floppy.scene),Math.min(4,renderer.capabilities.getMaxAnisotropy()))}catch{make=null}
+  floppy?.scene.traverse(o=>o.geometry?.dispose());
+  const label=(...a)=>{const t=diskLabel(...a);labels.push(t);return t};
+  const disks=make?projects.map(p=>make({color:p.color,label:label(p.name,p.color)})):makeDisks(projects);
+  let blank;
+  if(make)blank=make({smoked:true,label:label('','',true)});
+  else{blank=makeDisks([{name:'yours?',color:'#c9ccc8'}])[0];blank.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.7}})}
+  const diskHeight=make?1.04:.97;
+  scene.add(...disks,blank);
+
+  const dusk=await createDusk({renderer,scene,crt,glass,small:small0,lampModel});
+  if(dusk.lamp)lampShadow.visible=true;
+  const host=document.createElement('div');host.className='dusk-host';host.hidden=true;document.body.append(host);
+  let hosted=false;
+  function hostCanvas(on){
+    if(on===hosted)return;
+    hosted=on;(on?host:stage).append(renderer.domElement);host.hidden=!on;
+  }
+
+  let shownQ=-1,active=initial,swap=null,art=null,layout=null,frame=0,near=false,disposed=false,styled=false;
   let observer,sizes,calendarTexture;
-  const local=v3(), aim=v3(), screen=v3(),sheet=v3(),q=new T.Quaternion();
+  const local=v3(), aim=v3(), screen=v3(),sheet=v3(),q4=new T.Quaternion();
+  const origin=v3(),normal=v3(),target=v3(),pos=v3(),tmp=v3(),lampAt=new T.Vector2(),glowAt=new T.Vector2();
   function setCapture(i){u.capture.value=captures[i];u.projectAspect.value=captures[i].image.width/captures[i].image.height}
   setCapture(active);
   function setCalendar(value){
@@ -90,7 +153,7 @@ export async function createDesk(root,projects,initial,commit,fail){
     u.sheetSize.value.set(width,height);u.cell.value.set(c.w/width,c.h/height);hardware.resize(width,height);schedule();
   }
   // Use layout coordinates here. TicketPass temporarily scales the whole destination.
-  function origin(el,ancestor){
+  function origin2(el,ancestor){
     let x=0,y=0;
     while(el && el!==ancestor){x+=el.offsetLeft;y+=el.offsetTop;el=el.offsetParent}
     return {x,y};
@@ -100,19 +163,26 @@ export async function createDesk(root,projects,initial,commit,fail){
     const w=stage.clientWidth,h=stage.clientHeight,top=parseFloat(getComputedStyle(wrap).top)||80;
     const wrapH=wrap.offsetHeight, handoff=top+wrapH;
     root.style.setProperty('--handoff-height',handoff+'px');
+    const landingH=landing.offsetHeight;
+    // A stuck sticky element reports its stuck offsetTop; measure from the spacer before it.
+    const landingY=travel.offsetTop+travel.offsetHeight;
+    root.style.setProperty('--landing-h',landingH+'px');
     const readingY=reading.offsetHeight;
-    const monitorPos=origin(monitor,landing);
+    const monitorPos=origin2(monitor,landing);
     layout={w,h,top,plateW:plate.offsetWidth,plateH:plate.offsetHeight,plateX:reading.offsetLeft,
       naturalTop:root.querySelector('.archive-mast').offsetHeight+parseFloat(getComputedStyle(wrap).marginTop),
-      readingY,bridgeStart:readingY-handoff,projectY:landing.offsetTop,indexY:index.offsetTop,
+      readingY,bridgeStart:readingY-handoff,projectY:landingY,indexY:index.offsetTop,
+      duskStart:landingY+Math.max(0,landingH-h),
       monitor:{...monitorPos,w:monitor.offsetWidth,h:monitor.offsetHeight},
-      bays:bays.map(b=>({...origin(b,landing),w:b.offsetWidth,h:b.offsetHeight})),
+      bays:bays.map(b=>({...origin2(b,landing),w:b.offsetWidth,h:b.offsetHeight})),
+      parts:Array.from(workCopy.children),
       stageEnd:root.offsetHeight-h,small:w<=760};
     camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);schedule();
   }
   function settle(i){active=i;swap=null;setCapture(i);commit(i)}
+  let dusking=false;
   function select(i){
-    if(disposed)return;
+    if(disposed||dusking)return;
     if((!swap && active===i)||swap?.to===i)return;
     if(!near){settle(i);return}
     swap={to:i,start:performance.now(),poses:disks.map(d=>({pos:d.position.clone(),q:d.quaternion.clone(),s:d.scale.x}))};
@@ -122,21 +192,59 @@ export async function createDesk(root,projects,initial,commit,fail){
   function positionShadow(mesh,x,y,z,w,h,opacity){
     mesh.position.set(x,y,z);mesh.scale.set(w,h,1);mesh.material.opacity=opacity;
   }
+  const contactEl=()=>document.getElementById('contact');
+  function contactVars(S){
+    const el=contactEl();if(!el)return;
+    if(!S){el.style.removeProperty('--talk');el.style.removeProperty('--write');return}
+    el.style.setProperty('--talk',S.talk.toFixed(4));el.style.setProperty('--write',S.write.toFixed(4));
+  }
+  function unstyle(){
+    if(!styled)return;styled=false;
+    for(const el of [...(layout?.parts||[]),rack,notes]){el.style.removeProperty('opacity');el.style.removeProperty('transform')}
+  }
+  let veiled=false;
+  function veil(on){
+    if(on===veiled)return;veiled=on;
+    const el=contactEl();if(!el)return;
+    el.toggleAttribute('data-veiled',on);el.dispatchEvent(new CustomEvent('contact-veiled',{detail:on}));
+  }
+  function park(){hostCanvas(false);contactVars(null);veil(false);dusking=false}
+  function project(local,out){
+    tmp.copy(local);crt.body.localToWorld(tmp).project(camera);
+    return out.set((tmp.x*.5+.5)*layout.w,(.5-tmp.y*.5)*layout.h);
+  }
   function paint(now){
     frame=0;if(!art || !layout || !near || document.hidden)return;
-    const L=layout,{w,h,plateW,plateH}=L,rootTop=root.getBoundingClientRect().top;
-    const stageY=clamp(-rootTop,0,L.stageEnd), f=h/(2*Math.tan(T.MathUtils.degToRad(16)));
+    const time=now/1000;
+    const L=layout,{w,h,plateW,plateH}=L,rootRect=root.getBoundingClientRect(),rootTop=rootRect.top;
+    const scrolled=-rootTop;
+    const stageY=clamp(scrolled,0,L.stageEnd), f=h/(2*Math.tan(T.MathUtils.degToRad(16)));
     const p=clamp((stageY-L.bridgeStart)/(L.projectY-L.bridgeStart));
-    const landOffset=Math.max(0,stageY-L.projectY), finish=smooth(.82,1,p);
+    // Last Light: from the desk at rest to Let's Talk at the top of the page.
+    const contactNode=contactEl();
+    const contactTop=contactNode?contactNode.getBoundingClientRect().top:rootRect.bottom;
+    const q=clamp((scrolled-L.duskStart)/Math.max(1,contactTop-rootTop-L.duskStart));
+    dusking=q>0;
+    if(Math.abs(q-shownQ)>.0005){shownQ=q;root.dataset.dusk=q.toFixed(3)}
+    if(dusking && swap)settle(swap.to);
+    dusk.seek(q);
+    const S=dusk.S;
+    const landOffset=Math.min(Math.max(0,stageY-L.projectY),L.duskStart-L.projectY), finish=smooth(.82,1,p);
     const dock=clamp((p-.80)/.19);
     composition.style.transform=dock>0 && stageY<L.projectY?'translateY('+(stageY-L.projectY)*smooth(0,1,dock)+'px)':'';
     composition.style.opacity=String(finish);
-    composition.inert=p<.92;
+    composition.inert=p<.92 || q>.08;
+    if(q>0){
+      styled=true;
+      L.parts.forEach((el,i)=>{const k=smooth(.02+i*.016,.07+i*.016,q);el.style.opacity=String(1-k);el.style.transform=k?`translateY(${-16*k}px)`:''});
+      rack.style.opacity=notes.style.opacity=String(S.rack);
+    }else unstyle();
     const readingFade=1-smooth(0,.11,p);
     wrap.style.opacity=String(readingFade);wrap.inert=p>.04;
     index.style.opacity=String(readingFade);index.inert=p>.04;
     const y=Math.max(L.naturalTop-stageY,L.top);
     root.style.setProperty('--index-clip',Math.max(0,Math.min(stageY+L.top+wrap.offsetHeight-L.indexY,index.offsetHeight))+'px');
+    root.style.setProperty('--gobo',String(1-.9*S.dusk));
     const scale=L.monitor.w/5.26, m=L.monitor;
     crt.body.scale.setScalar(scale);
     crt.body.position.set(m.x+m.w*.48-w/2,h/2-(m.y+m.h*.49-landOffset),-scale*.42);
@@ -146,15 +254,17 @@ export async function createDesk(root,projects,initial,commit,fail){
     const lift=smooth(0,.23,p),drop=1-tube;
     sheet.set(L.plateX+plateW/2-w/2,h/2-(y+plateH/2),lift*24);
     const turn=L.small?.36:1.01;
-    q.setFromEuler(new T.Euler(-turn*lift*(1-.82*smooth(.27,.53,p)), -.14*lift, -.045*lift)).slerp(crt.body.quaternion,tube);
+    q4.setFromEuler(new T.Euler(-turn*lift*(1-.82*smooth(.27,.53,p)), -.14*lift, -.045*lift)).slerp(crt.body.quaternion,tube);
     const gw=mix(plateW,scale*SCREEN.w,tube),gh=mix(plateH,scale*SCREEN.h,tube);
-    glass.group.position.copy(sheet).lerp(screen,tube);glass.group.quaternion.copy(q);glass.group.scale.set(gw,gh,1);
+    glass.group.position.copy(sheet).lerp(screen,tube);glass.group.quaternion.copy(q4);glass.group.scale.set(gw,gh,1);
     u.shell.value=tube;u.curve.value=bend;u.depth.value=scale*.093;u.aspect.value=gw/gh;u.progress.value=p;
     u.scan.value=mix(-.018,1.018,smooth(.625,.827,p));u.macro.value=smooth(.28,.46,p)*(1-smooth(.62,.79,p));
-    hardware.group.visible=p<.50;hardware.group.position.copy(sheet);hardware.group.quaternion.copy(q);crt.body.visible=p>.59;
+    const desk=q<.53;
+    hardware.group.visible=p<.50;hardware.group.position.copy(sheet);hardware.group.quaternion.copy(q4);
+    crt.body.visible=p>.59 && desk;glass.group.visible=desk;
     const a=u.anchor.value;
     const rim=.55*(2*a.x-1)**2+.45*(2*a.y-1)**2;
-    local.set((a.x-.5)*gw,(a.y-.5)*gh,bend*u.depth.value*(1-rim)).applyQuaternion(q).add(glass.group.position);
+    local.set((a.x-.5)*gw,(a.y-.5)*gh,bend*u.depth.value*(1-rim)).applyQuaternion(q4).add(glass.group.position);
     const approach=.86*smooth(0,.19,p)+.14*smooth(.18,.48,p), pull=smooth(.61,.91,p);
     aim.copy(local).multiplyScalar(approach*(1-pull));
     const uvCrop=Math.min(1,(gw/gh)*(plateH/plateW));
@@ -163,8 +273,41 @@ export async function createDesk(root,projects,initial,commit,fail){
     // Log distance keeps the focal square trackable through the macro push.
     const zoomIn=mix(Math.log(f),Math.log(mid),smooth(0,.20,p));
     const distance=mix(Math.exp(mix(zoomIn,Math.log(close),smooth(.18,.495,p))),f,pull);
-    camera.near=clamp(distance*.055,1,48);camera.far=f*3.2;camera.updateProjectionMatrix();
-    camera.position.set(aim.x,aim.y,aim.z+distance);camera.quaternion.copy(identity);
+    camera.up.set(0,1,0);
+    if(q<=0){
+      if(camera.fov!==32){camera.fov=32}
+      camera.near=clamp(distance*.055,1,48);camera.far=f*3.2;camera.updateProjectionMatrix();
+      camera.position.set(aim.x,aim.y,aim.z+distance);camera.quaternion.copy(identity);
+    }else{
+      // The void hangs off the dead tube's dot, in the monitor's frame.
+      normal.set(0,0,1).applyQuaternion(crt.body.quaternion);
+      origin.copy(screen).addScaledVector(normal,u.depth.value*u.curve.value);
+      dusk.anchor(origin,crt.body.quaternion,scale);
+      const square=f*Math.max(scale*SCREEN.h/(.74*h),scale*SCREEN.w/(.92*w));
+      // Portrait screens see a narrow slice of the void: stand further back.
+      const back=Math.max(1,Math.pow(1.6/camera.aspect,.6));
+      if(q<.5){
+        pos.set(0,0,f).lerp(tmp.copy(origin).addScaledVector(normal,square),S.push);
+        target.set(0,0,0).lerp(origin,S.push);
+        camera.fov=32;camera.near=clamp(pos.distanceTo(target)*.04,1,48);camera.far=f*4;
+      }else if(q<.565){
+        pos.copy(origin).addScaledVector(normal,mix(square,1.6*scale*back,S.dive));target.copy(origin);
+        camera.fov=mix(32,34,S.dive);camera.near=clamp(pos.distanceTo(target)*.04,.5,48);camera.far=f*4;
+      }else{
+        const C=dusk.C,M=dusk.frameMatrix;
+        target.set(C.tx,C.ty,C.tz);pos.set(C.px,C.py,C.pz).sub(target).multiplyScalar(back).add(target);
+        pos.applyMatrix4(M);target.applyMatrix4(M);
+        camera.up.copy(dusk.axes.y);camera.fov=C.fov;camera.near=.05*scale;camera.far=60*scale;
+      }
+      camera.position.copy(pos);camera.lookAt(target);camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+    // Daylight fades with the room.
+    const ambient=(1-S.dark)*(1-.28*S.dusk);
+    hemi.intensity=1.02*ambient;key.intensity=1.82*ambient*(1-.15*S.dusk);fill.intensity=.32*ambient;
+    key.color.copy(keyDay).lerp(keyDusk,S.dusk);key.position.set(-4,mix(6,2.4,S.dusk),5);
+    scene.environmentIntensity=.51*ambient;
+    floorContact.material.opacity=floorCast.material.opacity=lampShadow.material.opacity=ambient;
     if(p<.50){
       positionShadow(contact,sheet.x+3,sheet.y-5-lift*13,-20,plateW*1.14,plateH*(1.48-lift*.3),.84-.34*lift);
       positionShadow(cast,sheet.x+14+lift*24,sheet.y-19-lift*11,-22,plateW*1.18,plateH*1.60,.66);
@@ -173,39 +316,72 @@ export async function createDesk(root,projects,initial,commit,fail){
       contact.material.opacity=0;cast.material.opacity=0;
       bounce.material.opacity=0;
     }
-    positionDisks(p,now,landOffset,scale);
+    positionDisks(p,now,landOffset,scale,q,S,desk);
+    const cut=clamp(contactTop,0,h);
+    dusk.room({w,h,q,ambient,time,f,cut,
+      lampAt:dusk.lamp?project(v3(-2.85,-2.12,-.95),lampAt):null,
+      glowAt:project(v3(0,-2.12,1.05),glowAt)});
+    const fields=S.fan>0 && contactNode?Array.from(contactNode.querySelectorAll('.spectral-rule'),r=>r.getBoundingClientRect()):null;
+    const overlay=dusk.void({camera,w,h,time,f,fields});
+    hostCanvas(q>=.44 && q<1);
+    if(q>0 && q<1)contactVars(S);else contactVars(null);
+    veil(q>0 && q<.8);
     renderer.render(scene,camera);
+    if(overlay)dusk.renderOverlay();
     root.setAttribute("data-painted","");
-    if(swap)schedule();
+    if(swap || (q>.14 && q<.99))schedule();
   }
-  function positionDisks(p,now,offset,scale){
+  function carry(disk,from,fromQ,fromS,to,toQ,toS,lift,align,push,lip,size){
+    disk.position.copy(from);disk.position.y+=lift*(1-align)*size*.62;
+    disk.position.lerp(lip,align).lerp(to,push);
+    disk.quaternion.copy(fromQ).slerp(toQ,align);
+    disk.scale.setScalar(mix(fromS,toS,align));
+  }
+  function positionDisks(p,now,offset,scale,q,S,desk){
     const {w,h,bays}=layout,elapsed=swap?clamp((now-swap.start)/745):0;
     if(swap && elapsed>=1)settle(swap.to);
     const seat=crt.body.localToWorld(v3(1,-1.57,.44));
     const seatedRotation=crt.body.quaternion.clone().multiply(rot(-1.35,0));
+    const inserted=seat.clone().add(v3(0,.015,-.62).multiplyScalar(scale).applyQuaternion(crt.body.quaternion));
+    const lip=seat.clone().add(v3(0,.015,.68).multiplyScalar(scale).applyQuaternion(crt.body.quaternion));
+    const rackPose=i=>{
+      const bay=bays[i];
+      return {pos:v3(bay.x+bay.w/2-w/2,h/2-(bay.y+bay.h*.5-offset),0),q:rot(-.15,-.04,(-2+i)*.018),s:Math.min(bay.w*.98,bay.h*.99/diskHeight)};
+    };
+    const seated=scale*1.39;
+    // The blank disk takes the drive at dusk: lift, align, seat.
+    const blankIn=q>0?[smooth(.15,.18,q),smooth(.175,.22,q),smooth(.22,.25,q)]:[0,0,0];
+    blank.visible=p>.76 && desk && !!bays[disks.length];
+    if(blank.visible){
+      const r=rackPose(disks.length);
+      if(blankIn[1]>0||blankIn[0]>0)carry(blank,r.pos,r.q,r.s,inserted,seatedRotation,seated,...blankIn,lip,r.s);
+      else{blank.position.copy(r.pos);blank.quaternion.copy(r.q);blank.scale.setScalar(r.s)}
+    }
     disks.forEach((disk,i)=>{
-      disk.visible=p>.76;if(!disk.visible)return;
-      const bay=bays[i], rack=v3(bay.x+bay.w/2-w/2,h/2-(bay.y+bay.h*.5-offset),0);
-      const size=Math.min(bay.w*.98,bay.h*.99),stand=rot(-.15,-.04,(-2+i)*.018);
-      const inserted=seat.clone().add(v3(0,.015,-.62).multiplyScalar(scale).applyQuaternion(crt.body.quaternion));
-      const lip=seat.clone().add(v3(0,.015,.68).multiplyScalar(scale).applyQuaternion(crt.body.quaternion));
+      disk.visible=p>.76 && desk;if(!disk.visible)return;
+      const r=rackPose(i),size=r.s;
       if(!swap){
-        disk.position.copy(i===active?inserted:rack);disk.quaternion.copy(i===active?seatedRotation:stand);disk.scale.setScalar(i===active?scale*1.39:size);return;
+        if(i===active && q>0){
+          // The project disk leaves for the rack first.
+          const eject=smooth(.12,.15,q),back=smooth(.15,.19,q);
+          disk.position.copy(inserted).lerp(lip,eject).lerp(r.pos,back);disk.position.y+=Math.sin(Math.PI*back)*size*.57;
+          disk.quaternion.copy(seatedRotation).slerp(r.q,back);disk.scale.setScalar(mix(seated,size,back));
+          return;
+        }
+        disk.position.copy(i===active?inserted:r.pos);disk.quaternion.copy(i===active?seatedRotation:r.q);disk.scale.setScalar(i===active?seated:size);return;
       }
       const from=swap.poses[i];
       if(i===swap.to){
-        const lift=smooth(.20,.49,elapsed),align=smooth(.40,.76,elapsed),push=smooth(.76,.98,elapsed);
-        disk.position.copy(from.pos);disk.position.y+=lift*(1-align)*size*.62;
-        disk.position.lerp(lip,align).lerp(inserted,push);
-        disk.quaternion.copy(from.q).slerp(seatedRotation,align);
-        disk.scale.setScalar(mix(from.s,scale*1.39,align));
+        carry(disk,from.pos,from.q,from.s,inserted,seatedRotation,seated,smooth(.20,.49,elapsed),smooth(.40,.76,elapsed),smooth(.76,.98,elapsed),lip,size);
       }else{
         const eject=i===active?smooth(0,.21,elapsed):0,back=smooth(.21,.61,elapsed);
-        disk.position.copy(from.pos).lerp(lip,eject).lerp(rack,back);disk.position.y+=Math.sin(Math.PI*back)*size*.57;
-        disk.quaternion.copy(from.q).slerp(stand,back);disk.scale.setScalar(mix(from.s,size,back));
+        disk.position.copy(from.pos).lerp(lip,eject).lerp(r.pos,back);disk.position.y+=Math.sin(Math.PI*back)*size*.57;
+        disk.quaternion.copy(from.q).slerp(r.q,back);disk.scale.setScalar(mix(from.s,size,back));
       }
     });
-    crt.led.material.emissiveIntensity=swap?1+4*smooth(.73,.96,elapsed):.7;
+    const led=crt.led.material,warm=blankIn[2];
+    led.color.copy(ledGreen).lerp(amber,warm);led.emissive.copy(ledGlow).lerp(amber,warm);
+    led.emissiveIntensity=(swap?1+4*smooth(.73,.96,elapsed):.7+1.6*warm)*S.power;
   }
   function lost(event){event.preventDefault();fail()}
   function mount(){
@@ -214,7 +390,7 @@ export async function createDesk(root,projects,initial,commit,fail){
     measure();
     if(keep){const delta=landing.getBoundingClientRect().top-landingTop;if(Math.abs(delta)>1)jumpTo(scrollY+delta)}
     sizes=new ResizeObserver(measure);[stage,reading,wrap,composition,monitor,travel].forEach(el=>sizes.observe(el));
-    observer=new IntersectionObserver(([e])=>{near=e.isIntersecting;if(!near && swap)settle(swap.to);schedule()},{rootMargin:"120px"});
+    observer=new IntersectionObserver(([e])=>{near=e.isIntersecting;if(!near){if(swap)settle(swap.to);park()}schedule()},{rootMargin:"120px"});
     observer.observe(root);
     renderer.domElement.addEventListener('webglcontextlost',lost);
     window.addEventListener('scroll',schedule,{passive:true});document.addEventListener('visibilitychange',schedule);
@@ -222,10 +398,13 @@ export async function createDesk(root,projects,initial,commit,fail){
   function dispose(){
     disposed=true;cancelAnimationFrame(frame);observer?.disconnect();sizes?.disconnect();
     if(swap)settle(swap.to);
+    park();unstyle();host.remove();
     window.removeEventListener('scroll',schedule);document.removeEventListener('visibilitychange',schedule);
     renderer.domElement.removeEventListener('webglcontextlost',lost);
     for(const e of [wrap,index,composition]){e.style.removeProperty('opacity');e.style.removeProperty('transform');e.inert=false}
-    const resources=new Set([...captures,wide,tight,env,calendarTexture]);
+    root.style.removeProperty('--gobo');
+    dusk.dispose();
+    const resources=new Set([...captures,...labels,wide,tight,env,calendarTexture]);
     scene.traverse(o=>{if(o.geometry)resources.add(o.geometry);if(o.material){resources.add(o.material);for(const t of Object.values(o.material))if(t?.isTexture)resources.add(t)}});
     resources.forEach(r=>r?.dispose());renderer.dispose();renderer.domElement.remove();root.removeAttribute('data-scene');root.removeAttribute('data-painted');
   }

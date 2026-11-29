@@ -82,6 +82,9 @@ export default function Github(){
       <RepositoryIndex data={archive} art={art} selected={selected} calendar={calendar}/>
     </div>
     <div className="archive-travel" aria-hidden="true"/>
+    {/* The desk is sticky while the room goes dark; anchors target its resting place. */}
+    <div id="projects" className="projects-anchor"/>
     <ProjectDesk active={active} choose={choose}/>
+    <div className="dusk-travel" aria-hidden="true"/>
   </div>
 }

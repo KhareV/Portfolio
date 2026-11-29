@@ -10,7 +10,7 @@ export const projects = myProjects.map((p,i)=>{
 
 export default function ProjectDesk({active,choose}){
   const project=projects[active];
-  return <div id="projects" className="project-landing">
+  return <div className="project-landing">
     <section className="project-composition" aria-label="Selected Work">
       <div className="work-copy" aria-live="polite">
         <h2>Selected Work</h2>
@@ -26,6 +26,7 @@ export default function ProjectDesk({active,choose}){
           <span className="disk-art" aria-hidden="true"><i/><b>{p.name}</b></span>
           <span className="bay-label">{p.name}</span>
         </button>)}
+        <span className="blank-bay" aria-hidden="true"><span className="disk-art disk-art--blank" style={{"--plastic":"#c9ccc8"}}><i/><b>yours?</b></span><span className="bay-label">yours?</span></span>
       </div>
       <div className="project-notes">{project.note && <><strong>Project note</strong><span>{project.note}</span></>}<strong>Stack</strong><ul>{project.tags.map(t=><li key={t.name}>{t.name}</li>)}</ul></div>
     </section>
