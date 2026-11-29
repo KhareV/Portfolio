@@ -10,6 +10,8 @@
   text-shadow: calc((1 - var(--k)) * -6px) 0 rgb(255 90 78 / .7), calc((1 - var(--k)) * 6px) 0 rgb(74 168 255 / .7);
 }
 #contact .spectral-rule {
+  /* Written left to right, one rule after another, by a point of light. */
+  --w: clamp(0, calc((var(--write, 1) - var(--o, 0)) / .6), 1);
   position: relative;
   display: block;
   height: 2px;
@@ -17,14 +19,25 @@
   border-radius: 2px;
   background: var(--rule);
   opacity: .82;
-  transform: scaleX(var(--write, 1));
-  transform-origin: left center;
+  clip-path: inset(-12px calc((1 - var(--w)) * 100%) -12px 0);
   pointer-events: none;
   transition: opacity .35s ease, filter .35s ease, box-shadow .35s ease;
 }
+#contact .spectral-rule::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--w) * 100%);
+  width: 26px;
+  height: 10px;
+  border-radius: 50%;
+  translate: -100% -50%;
+  background: radial-gradient(closest-side, #fff, var(--glow) 45%, transparent);
+  opacity: clamp(0, calc(min(var(--w), 1 - var(--w)) * 12), 1);
+}
 #contact .spectral-rule--name { --rule: linear-gradient(90deg, #ff5a4e, #ff9f43); --glow: #ff7a48; }
-#contact .spectral-rule--email { --rule: linear-gradient(90deg, #ffe066, #5ee38f); --glow: #8fe06a; }
-#contact .spectral-rule--message { --rule: linear-gradient(90deg, #4aa8ff, #9b6bff); --glow: #7b86ff; }
+#contact .spectral-rule--email { --o: .2; --rule: linear-gradient(90deg, #ffe066, #5ee38f); --glow: #8fe06a; }
+#contact .spectral-rule--message { --o: .4; --rule: linear-gradient(90deg, #4aa8ff, #9b6bff); --glow: #7b86ff; }
 #contact :is(input, textarea):focus + .spectral-rule {
   opacity: 1;
   filter: brightness(1.3);

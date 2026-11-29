@@ -33,7 +33,7 @@ const fullscreen = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(
 // arriving Let's Talk section the veil lifts as the page is revealed.
 const roomFragment = /* glsl */ `
   uniform vec2 res, lampAt, glowAt;
-  uniform float dusk, blinds, dark, lamp, glow, cut, reveal;
+  uniform float dusk, blinds, dark, lamp, glow, cut, reveal, feather;
   varying vec2 vUv;
   void main(){
     vec2 px = vec2(vUv.x, 1. - vUv.y) * res;
@@ -54,7 +54,7 @@ const roomFragment = /* glsl */ `
     rgb += vec3(1., .7, .38) * exp(-dot(l, l) * 6.) * lamp * (.12 + .3 * dusk);
     vec2 g = (px - glowAt) / res.y * vec2(.75, 2.);
     rgb += vec3(.3, .95, .48) * exp(-dot(g, g) * 5.) * glow * .16;
-    float lifted = mix(1., 1. - reveal, step(cut, px.y));
+    float lifted = mix(1., 1. - reveal, smoothstep(cut, cut + feather + 1., px.y));
     gl_FragColor = vec4(rgb * lifted, a * lifted);
   }`;
 
@@ -123,7 +123,7 @@ const fanFragment = /* glsl */ `
     float t = (vLane - 1. + vUv.y) / 6.;
     float inside = smoothstep(-.03, .05, t) * smoothstep(1.03, .95, t);
     float out_ = max(-t, t - 1.);
-    float glow = exp(-out_ * out_ * 60.) * .5;
+    float glow = pow(smoothstep(1. / 6., 0., out_), 2.2) * .55;
     float body = max(inside, glow * halo);
     float streak = .92 + .08 * sin(vUv.x * 26. - time * 2.2 + t * 5.);
     float fall = mix(1.5, .55, pow(vUv.x, .65));
@@ -171,7 +171,7 @@ const innerFragment = /* glsl */ `
   void main(){
     float fr = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.5);
     vec3 spectral = .5 + .5 * cos(6.283 * (fr * 1.4 + vec3(0., .33, .67)));
-    gl_FragColor = vec4(mix(vec3(1.), spectral, .7) * fr * lit * .55, 1.);
+    gl_FragColor = vec4(mix(vec3(1.), spectral, .45) * fr * lit * .45, 1.);
   }`;
 const innerVertex = /* glsl */ `
   varying vec3 vN; varying vec3 vV;
@@ -345,12 +345,12 @@ function choreography() {
   at(S, { launch: 0 }, { launch: 1 }, .56, .665, "power1.inOut");
   at(S, { lit: 0 }, { lit: 1 }, .645, .69, "power2.out");
   at(S, { fan: 0 }, { fan: 1 }, .66, .745, "power2.out");
-  at(S, { converge: 0 }, { converge: 1 }, .8, .9);
+  at(S, { converge: 0 }, { converge: 1 }, .76, .95, "sine.inOut");
   at(S, { land: 0 }, { land: 1 }, .86, .92, "power2.in");
-  at(S, { bands: 1 }, { bands: 0 }, .91, .96, "power1.in");
-  at(S, { write: 0 }, { write: 1 }, .885, .95, "power2.out");
-  at(S, { reveal: 0 }, { reveal: 1 }, .84, .98, "sine.inOut");
-  at(S, { talk: 0 }, { talk: 1 }, .82, .95, "none");
+  at(S, { bands: 1 }, { bands: 0 }, .83, .96, "sine.inOut");
+  at(S, { write: 0 }, { write: 1 }, .85, .985, "none");
+  at(S, { reveal: 0 }, { reveal: 1 }, .79, 1, "sine.inOut");
+  at(S, { talk: 0 }, { talk: 1 }, .81, .96, "sine.inOut");
   at(S, { prism: 1 }, { prism: 0 }, .82, .885, "power1.in");
   at(S, { river: 0 }, { river: 1 }, .57, .66, "sine.inOut");
   at(S, { river: 1 }, { river: 0 }, .78, .86, "sine.inOut");
@@ -385,7 +385,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   // Room veil, drawn first so the desk objects sit on top of it.
   const room = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({
     uniforms: Object.fromEntries(Object.entries({ res: new T.Vector2(1, 1), lampAt: new T.Vector2(), glowAt: new T.Vector2(),
-      dusk: 0, blinds: 0, dark: 0, lamp: 0, glow: 0, cut: 1e5, reveal: 0 }).map(([k, v]) => [k, { value: v }])),
+      dusk: 0, blinds: 0, dark: 0, lamp: 0, glow: 0, cut: 1e5, reveal: 0, feather: 0 }).map(([k, v]) => [k, { value: v }])),
     vertexShader: fullscreen, fragmentShader: roomFragment, depthTest: false, depthWrite: false,
     // Opaque pass, drawn first (renderOrder), so the desk objects cover it;
     // premultiplied "over" blending onto the transparent canvas.
@@ -447,7 +447,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   const prismGeometry = new T.ExtrudeGeometry(shape, { depth: 1.5, bevelEnabled: true, bevelThickness: .05, bevelSize: .05, bevelSegments: 3 });
   prismGeometry.center();
   const glassMaterial = new T.MeshPhysicalMaterial({ color: "#ffffff", metalness: 0, roughness: .03, transparent: true, opacity: .1,
-    envMap: studio.texture, envMapIntensity: 3, clearcoat: 1, clearcoatRoughness: .02, iridescence: .22, iridescenceIOR: 1.3,
+    envMap: studio.texture, envMapIntensity: 3, clearcoat: 1, clearcoatRoughness: .02, iridescence: .06, iridescenceIOR: 1.3,
     specularIntensity: 1, ior: 1.52, depthWrite: false });
   const prism = new T.Group();
   const prismMesh = new T.Mesh(prismGeometry, glassMaterial);
@@ -557,7 +557,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
       room.visible = q > 0 && q < 1;
       R.res.value.set(w, h);
       R.dusk.value = S.dusk; R.blinds.value = S.blinds; R.dark.value = S.dark; R.lamp.value = lamp ? S.lamp : 0;
-      R.glow.value = S.glow * S.term; R.cut.value = cut; R.reveal.value = S.reveal;
+      R.glow.value = S.glow * S.term; R.cut.value = cut; R.reveal.value = S.reveal; R.feather.value = h * .45 * (1 - S.reveal);
       if (lampAt) R.lampAt.value.copy(lampAt);
       if (glowAt) R.glowAt.value.copy(glowAt);
       if (lampMaterial) lampMaterial.emissiveIntensity = 2.4 * S.lamp;
@@ -613,29 +613,23 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
       if (!visible) return flares;
       const o = screenPoint(split, camera, w, h, v3());
       const spread = h * .095 * S.fan;
+      // As the room gives way to the page the fan swings down across it and
+      // fades; the rules are written by the page itself.
+      const swing = S.converge * .62, cs = Math.cos(swing), sn = Math.sin(swing);
+      const turn = (x, y) => [o.x + (x - o.x) * cs - (y - o.y) * sn, o.y + (x - o.x) * sn + (y - o.y) * cs];
+      const reach = w + 120 + S.converge * h * .6;
       for (let lane = 0; lane < LANES; lane++) {
-        const i = Math.min(5, Math.max(0, lane - 1)), band = lane - 1;
-        const field = fields?.[i >> 1];
-        // Fan: a vertical slice of the right edge; converge: half of a field's rule.
-        let ax = w + 80, ay = o.y + (band - 3) * spread + h * .06 * S.fan, bx = ax, by = ay + spread;
-        if (field) {
-          const half = band < 0 ? 0 : band > 5 ? 1 : i & 1, x0 = field.left + field.width * half / 2, x1 = field.left + field.width * (half + 1) / 2;
-          ax = mix(ax, x0, S.converge); bx = mix(bx, x1, S.converge);
-          ay = mix(ay, field.top, S.converge); by = mix(by, field.top + 2, S.converge);
-        }
-        // Origin: a pinch inside the glass, landing onto the rule's own ends.
-        let oax = o.x, oay = o.y + (band - 3) * 1.6, obx = o.x, oby = o.y + (band - 2) * 1.6;
-        if (field) {
-          oax = mix(oax, ax, S.land); oay = mix(oay, ay, S.land); obx = mix(obx, ax, S.land); oby = mix(oby, ay + 2, S.land);
-        }
-        fanPos.set([oax, -oay, 0, obx, -oby, 0, ax, -ay, 0, bx, -by, 0], lane * 12);
+        const band = lane - 1;
+        const [ax, ay] = turn(o.x + reach, o.y + (band - 3) * spread * (1 + S.converge * .5) + h * .06 * S.fan);
+        const [bx, by] = turn(o.x + reach, o.y + (band - 2) * spread * (1 + S.converge * .5) + h * .06 * S.fan);
+        fanPos.set([o.x, -(o.y + (band - 3) * 1.6), 0, o.x, -(o.y + (band - 2) * 1.6), 0, ax, -ay, 0, bx, -by, 0], lane * 12);
       }
       fanGeometry.attributes.position.needsUpdate = true;
-      fan.material.uniforms.power.value = (1.15 - .6 * S.converge) * S.bands;
+      fan.material.uniforms.power.value = 1.15 * S.bands;
       fan.material.uniforms.time.value = time;
-      fan.material.uniforms.halo.value = 1 - S.converge;
+      fan.material.uniforms.halo.value = 1;
       // Mid-swing the far ends hang in the air: keep them soft until they land.
-      fan.material.uniforms.tail.value = Math.min(1, S.converge * 3) * (1 - S.land);
+      fan.material.uniforms.tail.value = S.converge * .8;
       return true;
     },
     renderOverlay() {
