@@ -13,18 +13,20 @@ export function contactPrint(section, width, height) {
     const r = node.getBoundingClientRect();
     return {
       x: r.left - bounds.left,
-      y: r.top - bounds.bottom + height,
+      y: r.top - bounds.top - Math.max(0, bounds.height - height),
       w: r.width,
       h: r.height,
     };
   };
   ctx.fillStyle = "#040e19";
   ctx.fillRect(0, 0, width, height);
-  for (const [x, y, color] of [
+  /** @type {[number, number, string][]} */
+  const aurora = [
     [0.16, 0.5, "#075949"],
     [0.55, 0.16, "#163f66"],
     [0.78, 0.76, "#283961"],
-  ]) {
+  ];
+  for (const [x, y, color] of aurora) {
     const r = width * 0.56,
       g = ctx.createRadialGradient(
         x * width,
@@ -48,6 +50,7 @@ export function contactPrint(section, width, height) {
     ctx.strokeStyle = stroke;
     ctx.stroke();
   }
+  /** @param {CanvasTextAlign} align */
   function type(node, content, align = "left", inset = 0) {
     if (!node) return;
     const b = rect(node),
@@ -81,9 +84,16 @@ export function contactPrint(section, width, height) {
     .querySelectorAll("h2,h2 + p")
     .forEach((n) => type(n, n.textContent, "center"));
   form.querySelectorAll("label span").forEach((n) => type(n, n.textContent));
-  form
-    .querySelectorAll("input,textarea")
-    .forEach((n) => box(n, 8, "#ffffff0b", "#ffffff2c"));
+  form.querySelectorAll("input,textarea").forEach((n) => {
+    box(n, 8, "#ffffff0d", "#ffffff2c");
+    const r = rect(n),
+      style = getComputedStyle(n);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+    ctx.fillStyle = "#78838f";
+    ctx.fillText(n.placeholder, r.x + 16, r.y + 13, Math.max(1, r.w - 32));
+  });
   const send = form.querySelector("button");
   if (send) {
     box(send, 12, "#171f29", "#759d9e");
@@ -91,6 +101,13 @@ export function contactPrint(section, width, height) {
   }
   const texture = new T.CanvasTexture(sheet);
   texture.colorSpace = T.SRGBColorSpace;
+  const panel = rect(form.parentElement);
+  texture.userData.panel = new T.Vector4(
+    panel.x / width,
+    1 - (panel.y + panel.h) / height,
+    (panel.x + panel.w) / width,
+    1 - panel.y / height,
+  );
   return texture;
 }
 
@@ -99,6 +116,7 @@ export function createCapture() {
     sheet: { value: null },
     amount: { value: 0 },
     mouth: { value: new T.Vector2() },
+    panel: { value: new T.Vector4() },
     size: { value: new T.Vector2() },
     alpha: { value: 0 },
   };
@@ -107,16 +125,22 @@ export function createCapture() {
     transparent: true,
     depthWrite: false,
     depthTest: false,
-    vertexShader: `varying vec2 tex;uniform vec2 size,mouth;uniform float amount;
+    vertexShader: `varying vec2 tex;uniform vec2 size,mouth;uniform vec4 panel;uniform float amount;
     void main(){tex=uv;vec2 point=uv*size;
-      float nearEdge=.68*uv.x+.32*(1.-uv.y);
-      float t=smoothstep(0.,1.,clamp(amount*1.65-(1.-nearEdge)*.65,0.,1.));
-      vec2 bent=mix(point,mouth,t);bent.y+=sin(t*3.14159)*size.y*(.08+.12*uv.y);
-      bent.x+=sin(t*6.28)*size.x*.035*uv.y;
+      vec2 corner=panel.zy;
+      float lag=clamp(length((uv-corner)*vec2(.95,.8)),0.,1.);
+      float glass=smoothstep(-.025,.025,min(min(uv.x-panel.x,panel.z-uv.x),min(uv.y-panel.y,panel.w-uv.y)));
+      float delay=.26*lag + .17*(1.-glass);
+      float t=smoothstep(delay,1.,amount);
+      float arc=sin(t*3.141593);
+      vec2 bent=mix(point,mouth,t);
+      bent.y+=arc*size.y*(.055+.16*uv.y+.038*sin(uv.y*25.+uv.x*3.));
+      bent.x+=arc*size.x*(.08*uv.y+.034*sin(uv.y*20.+t*4.));
       gl_Position=projectionMatrix*viewMatrix*vec4(bent,sin(t*3.14)*15.,1.);}`,
     fragmentShader: `uniform sampler2D sheet; uniform float alpha,amount;varying vec2 tex;
     void main(){vec3 c=texture2D(sheet,tex).rgb;float ribbon=pow(.5+.5*cos(tex.y*23.+sin(tex.x*7.)*1.7),18.);
-      c+=vec3(.16,.69,.96)*ribbon*amount;gl_FragColor=vec4(c,alpha);
+      c+=vec3(.16,.69,.96)*ribbon*amount;float strands=mix(1.,smoothstep(.08,.45,.5+.5*cos(tex.y*70.+sin(tex.x*4.))),smoothstep(.44,.9,amount)*.88);
+      gl_FragColor=vec4(c,alpha*strands);
       #include <colorspace_fragment>
     }`,
     side: T.DoubleSide,

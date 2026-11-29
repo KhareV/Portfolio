@@ -17,6 +17,7 @@ const DemoComputer = (props) => {
 
   const txt = useVideoTexture(
     props.texture ? props.texture : "/textures/project/project1.mp4",
+    { start: false }, // The visibility effect below owns playback during scroll.
   );
 
   useEffect(() => {

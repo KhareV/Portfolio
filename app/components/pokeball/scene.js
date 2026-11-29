@@ -2,7 +2,7 @@ import * as T from "three";
 import { createBall } from "./ball";
 import { createBackdrop } from "./backdrop";
 import { contactPrint, createCapture } from "./capture";
-import { createTrainer, loadTrainer } from "./trainer";
+import { BEATS, createTrainer, loadTrainer } from "./trainer";
 
 export const clamp = (n) => Math.min(1, Math.max(0, n));
 export const ramp = (a, b, p) => clamp((p - a) / (b - a));
@@ -12,50 +12,38 @@ export const ease = (a, b, p) => {
 };
 const mix = T.MathUtils.lerp;
 const TAU = Math.PI * 2;
-const words = "Ready? Here we go!";
+const words = "Gotta catch 'em all!";
 
 export async function prepareScene(canvas, bubble) {
-  const film = await loadTrainer();
-  let renderer;
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    powerPreference: "low-power",
+  });
+  let gltf;
   try {
-    renderer = new T.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: "low-power",
-    });
+    gltf = await loadTrainer();
   } catch (error) {
-    film.dispose();
+    renderer.dispose();
     throw error;
   }
-  const scene = new T.Scene();
+  renderer.autoClear = false;
+  const back = new T.Scene(),
+    front = new T.Scene();
   const camera = new T.OrthographicCamera(0, 1, 1, 0, 0.1, 24000);
   camera.position.z = 12000;
-  const { ball, hinge, emitter } = createBall(),
-    sky = createBackdrop(),
-    capture = createCapture(),
-    trainer = createTrainer(film);
-  // The film owns the held ball; the modeled shells own capture, flight and emission.
-  ball.traverse((obj) => {
-    if (obj.material) {
-      obj.material.transparent = true;
-      obj.material.forceSinglePass = true;
-      obj.renderOrder = 2;
-    }
-  });
-  scene.add(
-    sky.mesh,
-    capture.mesh,
-    trainer.mesh,
-    ball,
-    new T.HemisphereLight(0xfff7ef, 0xb2a8cb, 1.78),
-  );
-  const key = new T.DirectionalLight(0xfff6db, 2.3);
+  const { ball, articulate } = createBall(),
+    trainer = createTrainer(gltf, ball);
+  const sky = createBackdrop(),
+    capture = createCapture();
+  back.add(sky.mesh, capture.mesh);
+  trainer.scene.add(new T.HemisphereLight(0xfff7e9, 0xc7b7d7, 1.85));
+  const key = new T.DirectionalLight(0xfff3dd, 2.25);
   key.position.set(-4, 7, 6);
-  scene.add(key);
-  const rim = new T.DirectionalLight(0x96dfff, 1.15);
+  const rim = new T.DirectionalLight(0xb3e7ff, 0.85);
   rim.position.set(4, 1, -2);
-  scene.add(rim);
+  trainer.camera.add(key, key.target, rim, rim.target);
   const glowCanvas = document.createElement("canvas");
   glowCanvas.width = glowCanvas.height = 96;
   const ctx = glowCanvas.getContext("2d"),
@@ -77,10 +65,18 @@ export async function prepareScene(canvas, bubble) {
     }),
   );
   glow.renderOrder = 3;
-  scene.add(glow);
+  front.add(glow);
+  const settled = new T.Quaternion().setFromEuler(
+    new T.Euler(0.06, 1.36, 0.16, "ZXY"),
+  );
+  const turning = new T.Quaternion(),
+    spinAxis = new T.Vector3(0, 1, 0);
   let w = 1,
     h = 1,
     compact = false,
+    captureX = 0,
+    captureY = 0,
+    captureRadius = 1,
     line = "";
   function resize(width, height, contact) {
     w = width;
@@ -95,162 +91,183 @@ export async function prepareScene(canvas, bubble) {
     capture.uniforms.size.value.set(w, h);
     const old = capture.uniforms.sheet.value;
     capture.uniforms.sheet.value = contactPrint(contact, w, h);
+    capture.uniforms.panel.value.copy(
+      capture.uniforms.sheet.value.userData.panel,
+    );
     old?.dispose();
+    trainer.resize(w, h);
+    const section = contact.getBoundingClientRect();
+    const panel = contact
+      .querySelector("form")
+      .parentElement.getBoundingClientRect();
+    const send = contact.querySelector("[type=submit]").getBoundingClientRect();
+    captureRadius = Math.min(w, h) * (compact ? 0.082 : 0.105);
+    captureX = Math.min(
+      w - captureRadius * 1.25,
+      Math.max(w * 0.76, panel.right + captureRadius),
+    );
+    captureY = compact
+      ? Math.min(
+          h - captureRadius,
+          send.bottom -
+            section.top -
+            Math.max(0, section.height - h) +
+            captureRadius * 1.25,
+        )
+      : h * 0.67;
   }
 
+  const orientation = new T.Quaternion(),
+    angles = new T.Euler(0, 0, 0, "ZXY");
+  const rimPoint = new T.Vector3(),
+    emission = new T.Vector2();
   function draw(p) {
-    const pull = ease(0.155, 0.326, p);
-    const filmWidth = compact
-      ? w * 1.31
-      : Math.max(w * 1.015, ((h * 4) / 3) * 1.015);
-    const filmHeight = filmWidth * 0.75;
-    const settledLeft = (w - filmWidth) * 0.5,
-      settledTop = (h - filmHeight) * (compact ? 0.49 : 0.36);
-    const firstX = 137 / 480,
-      firstY = 205 / 360,
-      firstRadius = 0.274;
-    const macro = Math.max(w, h) * 1.82;
-    const handScale = Math.exp(
-      (1 - pull) * Math.log(macro / (firstRadius * filmWidth)),
-    );
-    const releaseZoom = ease(0.646, 0.689, p);
-    const magnify = handScale * Math.exp(releaseZoom * Math.log(15));
-    const gripX = mix(w * 0.5, settledLeft + firstX * filmWidth, pull);
-    const gripY = mix(h * 0.51, settledTop + firstY * filmHeight, pull);
-    // Dolly about a moving point on the drawing so the frame always covers the lens.
-    const width = filmWidth * magnify,
-      height = filmHeight * magnify;
-    const left =
-      mix(gripX, w * 0.5, releaseZoom) -
-      mix(firstX, 0.115, releaseZoom) * width;
-    const top =
-      mix(gripY, h * 0.5, releaseZoom) -
-      mix(firstY, 0.52, releaseZoom) * height;
-    const filmLeft = Math.max(w - width, Math.min(0, left));
-    const filmTop = height >= h ? Math.max(h - height, Math.min(0, top)) : top;
-    const frame =
-      p < 0.599
-        ? 35 * ease(0.414, 0.599, p)
-        : p < 0.613
-          ? 35 + ramp(0.599, 0.613, p)
-          : 36 + 22 * ease(0.613, 0.662, p);
-    const exposure = ease(0.142, 0.167, p) * (1 - ease(0.673, 0.694, p));
-    trainer.draw(
-      w,
-      h,
-      filmLeft,
-      filmTop,
-      filmWidth * magnify,
-      filmHeight * magnify,
-      frame,
-      exposure,
-    );
-    ball.visible = p < 0.167 || p > 0.672;
-    let x = gripX,
-      y = gripY,
-      radius = firstRadius * filmWidth * handScale,
-      rx = 0.035,
-      ry = -0.045,
-      rz = 0.055;
-    let opening = 0,
+    const talk = ease(0.33, 0.348, p) * (1 - ease(0.404, 0.424, p));
+    const spoken = ramp(0.34, 0.377, p);
+    const syllables = spoken < 1 ? words.length * spoken : 0;
+    trainer.update(p, 0.22 * Math.abs(Math.sin(syllables * 1.25)) * talk);
+    let x = w * 0.5,
+      y = h * 0.5,
+      radius = trainer.macroRadius,
+      opening = 0,
       light = 0;
-    if (p < 0.155) {
-      const appear = ease(0, 0.026, p),
-        zoom = ease(0.098, 0.155, p);
-      x = mix(w * (compact ? 0.75 : 0.79), w * 0.5, zoom);
-      y = mix(h * 0.68, h * 0.51, zoom);
-      radius = mix(Math.min(w, h) * 0.14 * appear, macro, zoom ** 2);
-      opening = 1.49 * (1 - ease(0.107, 0.133, p));
-      rx = mix(0.35, 0.035, zoom);
-      ry = mix(-0.49, -0.045, zoom);
-      rz = 0.18 * (1 - zoom);
-      light = Math.sin(Math.PI * ramp(0.015, 0.115, p));
-    }
-    if (p >= 0.67) {
-      const travel = ease(0.678, 0.804, p),
-        settle = ease(0.771, 0.845, p);
-      const pass = Math.max(w, h) * 2.5;
+    if (p < BEATS.macro) {
+      const zoom = ease(0.1, BEATS.macro, p);
+      x = mix(captureX, x, zoom);
+      y = mix(captureY, y, zoom);
+      radius = mix(captureRadius * ease(0, 0.017, p), radius, zoom * zoom);
+      opening = 1.46 * (1 - ease(0.106, 0.13, p));
+      light = ease(0, 0.021, p) * (1 - ease(0.105, 0.13, p));
+      orientation.setFromEuler(
+        angles.set(
+          0.3 * (1 - zoom),
+          -0.43 * (1 - zoom),
+          0.17 * (1 - zoom),
+          "ZXY",
+        ),
+      );
+      trainer.compose(x, y, radius, orientation);
+    } else if (p >= BEATS.pass) {
+      const travel = ease(BEATS.pass, 0.801, p),
+        settle = ease(0.768, 0.81, p);
+      const pull = 1 - (1 - travel) ** 3;
       x =
-        mix(w * 0.25, w * (compact ? 0.27 : 0.24), travel) +
-        Math.sin(travel * Math.PI) * w * 0.32;
-      y =
-        mix(h * 0.51 + pass * 0.52, h * 0.54, 1 - (1 - travel) ** 3) -
-        Math.sin(Math.PI * travel) * h * 0.105;
-      radius = mix(pass, Math.min(w, h) * 0.145, 1 - (1 - travel) ** 3);
-      rz = mix(0.15 + travel * 2.7, -0.3, settle);
-      rx = 0.035 + Math.sin(travel * TAU) * 0.45 + settle * 0.14;
-      ry = 2.75 + travel * TAU - settle * 3.2;
-      opening = 1.59 * ease(0.806, 0.888, p);
-      light = ease(0.791, 0.849, p) * (1 - ease(0.906, 0.96, p));
+        mix(w * 0.5, w * (compact ? 0.24 : 0.215), pull) +
+        Math.sin(Math.PI * travel) * w * 0.2;
+      y = mix(h * 0.5, h * 0.55, pull) - Math.sin(Math.PI * travel) * h * 0.12;
+      radius = Math.exp(
+        mix(
+          Math.log(trainer.passRadius),
+          Math.log(Math.min(w, h) * 0.165),
+          pull,
+        ),
+      );
+      turning
+        .copy(trainer.trackingOrientation())
+        .multiply(spin(travel))
+        .slerp(settled, settle);
+      trainer.compose(x, y, radius, turning);
+      opening = 0.97 * ease(0.809, 0.893, p);
+      light = ease(0.796, 0.856, p) * (1 - ease(0.912, 0.986, p));
     }
-    ball.position.set(x, h - y, 0);
-    ball.scale.setScalar(Math.max(0.01, radius));
-    ball.rotation.set(rx, ry, rz, "ZXY");
-    hinge.rotation.x = -opening;
-    emitter.color.setRGB(0.36 + light, 0.68 + light, 0.72 + light);
-    glow.position.set(x, h - y + radius * 0.14, 0);
-    glow.scale.setScalar(radius * (0.42 + light * 1.75));
-    glow.material.opacity = light;
+    articulate(opening, light);
+    // Project a point halfway between the seals into both the capture sheet
+    // and the live landing, so the ribbons and timeline cross the same rim.
+    rimPoint.set(
+      0,
+      0.58 * Math.sin(opening),
+      0.56 - 0.36 * (1 - Math.cos(opening)),
+    );
+    ball.localToWorld(rimPoint).project(trainer.camera);
+    emission.set((0.5 + 0.5 * rimPoint.x) * w, (0.5 - 0.5 * rimPoint.y) * h);
+    glow.position.set(emission.x, h - emission.y, 0);
+    glow.scale.set(
+      radius * (0.3 + 2.9 * light),
+      radius * (0.09 + 1.15 * light),
+      1,
+    );
+    glow.material.opacity = light * 0.82;
     glow.visible = light > 0.001;
     sky.uniforms.progress.value = p;
-    sky.uniforms.opacity.value = ease(0.002, 0.031, p);
-    sky.uniforms.source.value.set(x / w, 1 - y / h + (radius * 0.14) / h);
-    capture.mesh.visible = p < 0.11;
-    capture.uniforms.amount.value = ease(0.011, 0.108, p);
-    capture.uniforms.alpha.value = ease(0, 0.019, p);
-    capture.uniforms.mouth.value.set(x, h - y + radius * 0.13);
-    const talk = ease(0.328, 0.347, p) * (1 - ease(0.407, 0.425, p));
+    sky.uniforms.opacity.value = ease(0.003, 0.024, p);
+    sky.uniforms.source.value.set(emission.x / w, 1 - emission.y / h);
+    capture.mesh.visible = p < 0.107;
+    capture.uniforms.amount.value = ease(0.009, 0.106, p);
+    capture.uniforms.alpha.value = ease(0, 0.015, p);
+    capture.uniforms.mouth.value.set(emission.x, h - emission.y);
     bubble.style.visibility = talk > 0 ? "visible" : "hidden";
     if (talk > 0) {
-      const text = words.slice(
-        0,
-        Math.ceil(words.length * ramp(0.337, 0.375, p)),
-      );
+      const text = words.slice(0, Math.ceil(words.length * spoken));
       if (text !== line) {
         bubble.textContent = text;
         line = text;
       }
-      const bx = Math.max(
-        8,
-        Math.min(w - 148, settledLeft + filmWidth * (compact ? 0.33 : 0.76)),
-      );
-      const by = compact
-        ? settledTop - 30
-        : Math.min(h - 66, settledTop + filmHeight * 0.53);
+      const mouth = trainer.mouth,
+        gap = Math.max(28, h * 0.11);
+      // Beside the mouth when there is room, otherwise just below it.
+      const side = mouth.x + gap + 150 < w - 8 ? "right" : "below";
+      bubble.dataset.side = side;
+      const bx = side === "right" ? mouth.x + gap : mouth.x + 4;
+      const by = side === "right" ? mouth.y - 30 : mouth.y + h * 0.07;
       bubble.style.transform =
         "translate3d(" +
-        Math.round(bx) +
+        Math.round(Math.max(8, Math.min(w - 147, bx))) +
         "px," +
-        Math.round(by) +
+        Math.round(Math.max(8, Math.min(h - 70, by))) +
         "px,0) scale(" +
         (0.86 + 0.14 * talk) +
         ")";
       bubble.style.opacity = talk;
     }
-    renderer.render(scene, camera);
+    renderer.clear();
+    renderer.render(back, camera);
+    renderer.clearDepth();
+    renderer.render(trainer.scene, trainer.camera);
+    if (glow.visible) renderer.render(front, camera);
+  }
+  const spinTurn = new T.Quaternion();
+  function spin(travel) {
+    return spinTurn.setFromAxisAngle(spinAxis, travel * TAU * 1.35);
   }
   function dispose() {
     const materials = new Set(),
       geometries = new Set();
-    scene.traverse((obj) => {
-      if (obj.material)
-        [].concat(obj.material).forEach((m) => materials.add(m));
-      if (obj.geometry && !obj.isSprite) geometries.add(obj.geometry);
-    });
-    materials.forEach((m) => m.dispose());
+    const skeletons = new Set(),
+      textures = new Set();
+    for (const s of [back, front, trainer.scene])
+      s.traverse((obj) => {
+        if (obj instanceof T.SkinnedMesh) skeletons.add(obj.skeleton);
+        if (obj instanceof T.Sprite || obj instanceof T.Mesh)
+          [].concat(obj.material).forEach((m) => materials.add(m));
+        if (obj instanceof T.Mesh) geometries.add(obj.geometry);
+      });
+    for (const m of materials) {
+      if (m.map) textures.add(m.map);
+      m.dispose();
+    }
+    for (const texture of textures) {
+      texture.dispose();
+      texture.image?.close?.();
+    }
+    for (const skeleton of skeletons) skeleton.dispose();
     geometries.forEach((g) => g.dispose());
-    film.dispose();
-    glowMap.dispose();
 
     capture.uniforms.sheet.value?.dispose();
     renderer.dispose();
   }
   try {
-    renderer.initTexture(film);
-    await renderer.compileAsync(scene, camera);
+    trainer.resize(800, 600);
+    trainer.update(BEATS.reveal, 0);
+    articulate(1, 1);
+    await renderer.compileAsync(back, camera);
+    await renderer.compileAsync(trainer.scene, trainer.camera);
+    await renderer.compileAsync(front, camera);
+    renderer.render(trainer.scene, trainer.camera);
+    renderer.render(front, camera);
+    renderer.clear();
   } catch (error) {
     dispose();
     throw error;
   }
-  return { resize, draw, dispose };
+  return { resize, draw, dispose, emission };
 }
