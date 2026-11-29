@@ -358,7 +358,6 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     incoming.uniforms.bow.value = .16 * gather - .11 * bank;
     incoming.uniforms.opening.value = open;
     incoming.sheet.visible = p < aboutEdge;
-    studio.focus.value = ease(p, .43, .60) * (1 - ease(p, .68, aboutEdge));
   }
 
   function paint() {
