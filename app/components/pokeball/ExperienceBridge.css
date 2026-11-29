@@ -116,3 +116,8 @@
     scroll-margin-block-start: 5rem;
   }
 }
+
+/* The emerging Experience page is rescaled every frame while it lands. */
+.poke-bridge[data-project] .poke-page {
+  will-change: transform;
+}
