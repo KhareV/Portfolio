@@ -47,11 +47,18 @@
   padding-bottom: clamp(22px, 3vw, 46px);
 }
 .footer-signature h2 {
-  font: 400 clamp(60px, 7.6vw, 122px)/.97 Georgia, "Times New Roman", serif;
+  display: inline-flex;
+  align-items: center;
+  gap: .16em;
+  font: italic 400 clamp(60px, 7.6vw, 122px)/.97 Georgia, "Times New Roman", serif;
   letter-spacing: -.068em;
   text-shadow: 0 2px 18px #0c172b4d;
 }
-.footer-signature em { color: var(--footer-accent); }
+.footer-sticker {
+  width: 1.06em;
+  height: auto;
+  transform: rotate(5deg);
+}
 .footer-contact {
   display: inline-flex;
   align-items: center;
