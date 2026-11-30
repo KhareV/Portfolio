@@ -8,6 +8,7 @@ import morning from "../../public/newimages/morningfoot.png";
 import afternoon from "../../public/newimages/afternoonfoot.png";
 import evening from "../../public/newimages/nightfoot.png";
 import night from "../../public/newimages/footer-4.png";
+import farewellSticker from "../../public/newimages/sayonara-wave.webp";
 import "./Footer.css";
 
 const LANDSCAPES = { morning, afternoon, evening, night };
@@ -73,7 +74,10 @@ function Footer() {
       <div className="footer-mist" aria-hidden="true" />
       <div className="footer-inner">
         <div className="footer-signature">
-          <h2>Vedant <em>Khare</em></h2>
+          <h2>
+            Sayonara!
+            <Image className="footer-sticker" src={farewellSticker} alt="" unoptimized />
+          </h2>
           <a className="footer-contact" href="mailto:kharevedant05@gmail.com">
             Send me a note <ArrowUpRight aria-hidden="true" />
           </a>
