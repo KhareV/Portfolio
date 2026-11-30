@@ -123,7 +123,7 @@ export async function createDesk(root,projects,initial,commit,fail){
   try {if(floppy)make=floppyFactory(prepareFloppy(floppy.scene),Math.min(4,renderer.capabilities.getMaxAnisotropy()))}catch{make=null}
   floppy?.scene.traverse(o=>o.geometry?.dispose());
   const label=(...a)=>{const t=diskLabel(...a);labels.push(t);return t};
-  const disks=make?projects.map(p=>make({color:p.color,label:label(p.name,p.color)})):makeDisks(projects);
+  const disks=make?projects.map(p=>make({color:p.color,label:label(p.diskLabel || p.name,p.color)})):makeDisks(projects);
   let blank;
   if(make)blank=make({smoked:true,label:label('','',true)});
   else{blank=makeDisks([{name:'yours?',color:'#c9ccc8'}])[0];blank.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.7}})}
