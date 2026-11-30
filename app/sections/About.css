@@ -125,7 +125,7 @@
 .folio-contact-copy { align-self: center; }
 .folio-contact-copy > p:not(.folio-label) { margin: 14px 0 22px; }
 .folio-contact-actions { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-.folio-contact-actions > :first-child { flex: 0 1 245px; }
+.folio-contact-actions > :first-child { flex: 0 1 320px; }
 @media (min-width: 721px) and (max-width: 1040px) {
   .about-folio { padding-inline: 4vw; }
   .folio-bio { padding: 23px; }

@@ -1,0 +1,58 @@
+/* Slide to copy, set in the folio's materials: an indigo ink track, a gold
+   foil ribbon that unrolls behind the handle, and a sheet of paper that names
+   what was copied. The foil is the one bold thing; everything else is quiet. */
+.foil-slide { --foil-ink: #13283a; --foil-gold: #c9a35c; }
+.foil-slide .slide-commit__track {
+  background:
+    radial-gradient(120% 140% at 100% 0%, #24425a 0%, #0000 55%),
+    linear-gradient(180deg, #172f43, #0e2132);
+  box-shadow: inset 0 0 0 1px #c9a35c8c, inset 0 2px 6px #0007, 0 6px 14px -8px #0e213299;
+}
+.foil-slide .slide-commit__text--plain {
+  color: #ecdcb7cc;
+  font: italic 400 1rem/1 Georgia, "Times New Roman", serif;
+  letter-spacing: .005em;
+}
+.foil-slide .slide-commit__capsule {
+  /* Foil bands repeat, so the handle alone and the full ribbon both read as gold. */
+  background:
+    linear-gradient(180deg, #fff5 0%, #0000 44%, #0002 100%),
+    repeating-linear-gradient(105deg, #c49c55 0 10px, #f3dea2 24px, #d8b56e 36px, #b48a45 52px, #c49c55 64px);
+  color: var(--foil-ink);
+}
+.foil-slide .slide-commit__capsule:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--foil-ink), inset 0 0 0 4px #f6e2a9;
+}
+.foil-slide .slide-commit__arrow svg { filter: drop-shadow(0 1px 0 #fff6); }
+
+/* Copied: the foil turns to paper and says what is on the clipboard. */
+.foil-slide[data-phase='done'] .slide-commit__capsule {
+  background: linear-gradient(180deg, #fffaf0, #f2e7cf);
+  color: var(--foil-ink);
+  box-shadow: inset 0 0 0 1px var(--foil-gold);
+}
+.foil-slide[data-phase='done'] .slide-commit__capsule::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, #0000 32%, #f6e2a9cc 48%, #fff 50%, #f6e2a9cc 52%, #0000 68%);
+  transform: translateX(-105%);
+  animation: foil-sheen 950ms cubic-bezier(.2, .7, .2, 1) 140ms forwards;
+  pointer-events: none;
+}
+.foil-slide .slide-commit__done { gap: 9px; font-weight: 400; }
+.foil-slide .slide-commit__done svg { color: #9a7631; }
+.foil-copied { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+.foil-copied b { font: 600 .84rem/1 system-ui, sans-serif; }
+.foil-copied span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: italic .9rem/1.1 Georgia, "Times New Roman", serif;
+  color: #3b5163;
+}
+.foil-slide[data-phase='error'] .slide-commit__capsule { background: #8d3b31; color: #fbeee0; }
+
+@keyframes foil-sheen { to { transform: translateX(105%); } }
+@media (prefers-reduced-motion: reduce) {
+  .foil-slide[data-phase='done'] .slide-commit__capsule::after { animation: none; opacity: 0; }
+}

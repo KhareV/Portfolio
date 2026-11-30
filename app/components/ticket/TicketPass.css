@@ -43,6 +43,8 @@
     repeating-linear-gradient(116deg, #636b4c08 0 1px, transparent 1px 4px);
 }
 .ticket-pass[data-active] .pass-desk { visibility: visible; pointer-events: auto; }
+/* About stays usable until it has visibly begun to shrink (see ABOUT_USABLE). */
+.ticket-pass[data-active][data-about-live] .pass-about { pointer-events: auto; }
 .ticket-pass[data-active] .pass-about,
 .ticket-pass[data-active] .pass-github {
   position: sticky;

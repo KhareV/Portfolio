@@ -144,7 +144,7 @@ test("getClientKey prefers first x-forwarded-for hop, then x-real-ip", () => {
 test("formatAnswer escapes HTML exactly as before", () => {
   assert.equal(
     formatAnswer(` <img src=x onerror="a('1')"> & ok\nnext `),
-    '<div class="leading-relaxed">&lt;img src=x onerror=&quot;a(&#039;1&#039;)&quot;&gt; &amp; ok<br>next</div>',
+    '<div class="ask-md"><p>&lt;img src=x onerror=&quot;a(&#039;1&#039;)&quot;&gt; &amp; ok<br>next</p></div>',
   );
 });
 
@@ -188,7 +188,7 @@ test("handler: model success -> source model, request shape unchanged", async ()
   assert.equal(res.headers.get(CHAT_SOURCE_HEADER), "model");
   const body = await res.json();
   assert.deepEqual(body, {
-    answer: '<div class="leading-relaxed">Model &lt;b&gt;hi&lt;/b&gt;<br>line2</div>',
+    answer: '<div class="ask-md"><p>Model &lt;b&gt;hi&lt;/b&gt;<br>line2</p></div>',
     source: "model",
   });
   assert.equal(calls.length, 1);
@@ -335,13 +335,43 @@ test("handler: gpt-oss models ask for low-effort reasoning and no reasoning text
   assert.equal(sent.include_reasoning, false);
 });
 
-test("formatAnswer: light Markdown becomes tags, raw HTML stays escaped", () => {
+test("formatAnswer: Markdown becomes a fixed set of tags, raw HTML stays escaped", () => {
   assert.equal(
     formatAnswer("## Projects\n- **MedWE** <i>x</i>\n* Imaginify"),
-    '<div class="leading-relaxed"><strong>Projects</strong><br>• <strong>MedWE</strong> &lt;i&gt;x&lt;/i&gt;<br>• Imaginify</div>',
+    '<div class="ask-md"><h4>Projects</h4><ul><li><strong>MedWE</strong> &lt;i&gt;x&lt;/i&gt;</li><li>Imaginify</li></ul></div>',
   );
   assert.equal(
     formatAnswer("*No further details.* 2*3*4"),
-    '<div class="leading-relaxed"><em>No further details.</em> 2*3*4</div>',
+    '<div class="ask-md"><p><em>No further details.</em> 2*3*4</p></div>',
+  );
+});
+
+test("formatAnswer: tables become a specimen of tags; labels, notes and links are set", () => {
+  const html = formatAnswer(
+    "| Frontend | Data |\n|---|---|\n| React, Next.js | MongoDB, SQL (<b>x</b>) |\n\n" +
+      "- Walmart Global Tech – Software Engineer Intern\n  May 2026 – Jul 2026\n" +
+      "- LinkedIn: https://www.linkedin.com/in/kharevedant05\n- Email: a@b.co",
+  );
+  assert.equal(
+    html,
+    '<div class="ask-md"><dl class="ask-spec"><dt>Frontend</dt><dd><span class="ask-tags">' +
+      '<span class="ask-tag">React</span><span class="ask-tag">Next.js</span></span></dd>' +
+      '<dt>Data</dt><dd><span class="ask-tags"><span class="ask-tag">MongoDB</span>' +
+      '<span class="ask-tag">SQL (&lt;b&gt;x&lt;/b&gt;)</span></span></dd></dl>' +
+      '<ul><li><span class="ask-label">Walmart Global Tech</span> Software Engineer Intern' +
+      '<span class="ask-sub">May 2026 – Jul 2026</span></li>' +
+      '<li><span class="ask-label">LinkedIn</span> <a href="https://www.linkedin.com/in/kharevedant05" ' +
+      'target="_blank" rel="noopener noreferrer">linkedin.com/in/kharevedant05</a></li>' +
+      '<li><span class="ask-label">Email</span> <a href="mailto:a@b.co">a@b.co</a></li></ul></div>',
+  );
+});
+
+test("formatAnswer: consecutive labelled lists become one specimen of tags", () => {
+  assert.equal(
+    formatAnswer("Here it is:\n**Frontend** – React, Next.js\nDatabases: MongoDB, SQL.\nEmail: a@b.co"),
+    '<div class="ask-md"><p>Here it is:</p><dl class="ask-spec"><dt>Frontend</dt><dd><span class="ask-tags">' +
+      '<span class="ask-tag">React</span><span class="ask-tag">Next.js</span></span></dd><dt>Databases</dt>' +
+      '<dd><span class="ask-tags"><span class="ask-tag">MongoDB</span><span class="ask-tag">SQL</span></span></dd></dl>' +
+      '<p>Email: <a href="mailto:a@b.co">a@b.co</a></p></div>',
   );
 });
