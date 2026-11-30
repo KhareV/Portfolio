@@ -232,6 +232,9 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   const aboutRun = about.closest(".pass-about-run");
   const homeEdge = 0.215;
   const aboutEdge = 0.79;
+  // Lift is still under ~4% at HOME_USABLE; About's fill is ~97% at ABOUT_USABLE.
+  const HOME_USABLE = 0.035;
+  const ABOUT_USABLE = 0.965;
   let heroHeight, pageAspect, travel, start;
   let frame = 0;
   let position = null;
@@ -374,6 +377,13 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     if (!active && !needsRender && position === target) return;
     // Lenis or the native viewport has already integrated this scroll delta.
     position = target;
+    // A page stays usable while it still lies flat: Home before it has
+    // visibly lifted, About once it has settled. Only the fold between them
+    // is out of reach, so nobody has to land on an exact pixel.
+    const heroInert = active && position > HOME_USABLE;
+    const aboutInert = active && position < ABOUT_USABLE;
+    if (hero.inert !== heroInert) hero.inert = heroInert;
+    if (about.inert !== aboutInert) about.inert = aboutInert;
     const liveHome = active && position < homeEdge;
     const liveAbout = active && position >= aboutEdge;
     hero.toggleAttribute("data-paper-front", liveHome);
