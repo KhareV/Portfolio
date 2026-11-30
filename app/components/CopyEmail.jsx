@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import SlideCommit from "./SlideCommit";
+import "./CopyEmail.css";
 
 export default function CopyEmail({ email, copyToClipboard }) {
   const [manual, setManual] = useState(false);
@@ -24,18 +25,20 @@ export default function CopyEmail({ email, copyToClipboard }) {
 
   return (
     <SlideCommit
-      label="Slide to copy email"
-      doneLabel="Email copied"
+      className="foil-slide"
+      label="Slide to copy my email"
+      doneLabel={<span className="foil-copied"><b>Copied</b><span>{email}</span></span>}
       errorLabel="Copy unavailable"
       onConfirm={() => copyToClipboard(email)}
       onError={() => setManual(true)}
       width="100%"
-      height={48}
-      radius={24}
-      trackColor="#222923"
-      handleColor="#f4f4eb"
-      successColor="#a9daba"
-      holdMs={2000}
+      height={52}
+      radius={26}
+      trackColor="#13283a"
+      handleColor="#d6b46f"
+      successColor="#fffaf0"
+      dangerColor="#8d3b31"
+      holdMs={2600}
     />
   );
 }
