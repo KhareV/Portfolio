@@ -8,6 +8,8 @@ import useRuntimePerformanceMode from "../../hooks/useRuntimePerformanceMode";
 import "./TicketPass.css";
 
 const clamp = value => Math.max(0, Math.min(1, value));
+// Pass progress up to which About still sits at ~98% of its size.
+const ABOUT_USABLE = 0.05;
 function ease(start, end, value) {
   const t = clamp((value - start) / (end - start));
   return t * t * (3 - 2 * t);
@@ -51,7 +53,11 @@ export default function TicketPass({ about, github }) {
           for (const property of ["transform", "transform-origin", "clip-path", "opacity"])
             element.style.removeProperty(property);
       }
-      from.inert = to.inert = next;
+      to.inert = next;
+      if (!next) {
+        from.inert = false;
+        root.removeAttribute("data-about-live");
+      }
     }
 
     // The Home-to-About paper pins About in front of its room while it lands;
@@ -86,6 +92,11 @@ export default function TicketPass({ about, github }) {
       const p = clamp(distance / travel);
       const inPass = distance > 0 && distance < travel && !paperHoldsAbout();
       setActive(inPass);
+      // About (and its contact card at the very bottom) stays usable until it
+      // has visibly begun to shrink into the ticket.
+      const aboutInert = inPass && p > ABOUT_USABLE;
+      if (from.inert !== aboutInert) from.inert = aboutInert;
+      root.toggleAttribute("data-about-live", inPass && !aboutInert);
       if (!inPass) {
         stage.inert = true;
         if (p === 0 && torn.current) {

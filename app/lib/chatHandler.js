@@ -32,15 +32,167 @@ export const escapeHtml = (input) => {
     .replace(/'/g, "&#039;");
 };
 
-// The model writes light Markdown. Escape first, then turn the few marks it
-// uses (bold, bullets, headings) into tags, so no model text becomes markup.
-export const formatAnswer = (answer) => {
-  const safeText = escapeHtml(String(answer).trim())
-    .replace(/^#{1,6}\s+(.+)$/gm, "<strong>$1</strong>")
+// The model writes Markdown. Render the handful of shapes it produces
+// (paragraphs, section headings, bullet and numbered lists, "Label – detail"
+// items, pipe tables, links) as a small, fixed set of tags. Every piece of model
+// text is escaped before it is wrapped, so no model output becomes markup.
+const URL_OR_EMAIL =
+  /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]|\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi;
+const HEADING = /^\s*#{1,6}\s+(.+?)\s*#*\s*$/;
+const BOLD_LINE = /^\s*\*\*([^*]+?)\*\*\s*:?\s*$/;
+const BULLET = /^\s*[-*•‣]\s+(.*)$/;
+const NUMBERED = /^\s*\d{1,2}[.)]\s+(.*)$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*(:?-{2,}:?)?\s*\|?\s*$/;
+const DASH_LABEL = /^([^–—:*]{2,48}?)\s+[–—-]\s+(.+)$/;
+const COLON_LABEL = /^([^:/*]{2,32}):\s+(.+)$/;
+
+const emphasis = (safe) =>
+  safe
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/gm, "$1<em>$2</em>")
-    .replace(/^\s*[-*]\s+/gm, "• ");
-  return `<div class="leading-relaxed">${safeText.replace(/\n/g, "<br>")}</div>`;
+    .replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+
+const inline = (raw) => {
+  let html = "",
+    last = 0;
+  for (const match of raw.matchAll(URL_OR_EMAIL)) {
+    const [text] = match;
+    const web = /^https?:/i.test(text);
+    const href = web ? text : `mailto:${text}`;
+    const label = web ? text.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : text;
+    html += emphasis(escapeHtml(raw.slice(last, match.index)));
+    html += `<a href="${escapeHtml(href)}"${web ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(label)}</a>`;
+    last = match.index + text.length;
+  }
+  return html + emphasis(escapeHtml(raw.slice(last)));
+};
+
+// "MedWE – telemedicine…" or "Email: …" lead with their label.
+const item = ([first, ...more]) => {
+  const plain = !first.startsWith("**");
+  const split = plain && (first.match(DASH_LABEL) || first.match(COLON_LABEL));
+  const head = split
+    ? `<span class="ask-label">${inline(split[1].trim())}</span> ${inline(split[2])}`
+    : inline(first);
+  const notes = more.map((line) => `<span class="ask-sub">${inline(line)}</span>`).join("");
+  return `<li>${head}${notes}</li>`;
+};
+
+// Longest phrase still set as a tag ("Zero-Knowledge proof concepts").
+const TAG_MAX = 44;
+// "**Frontend** – React, Next.js" / "Databases: MongoDB, SQL": a labelled list.
+const SPEC_LINE =
+  /^\s*(?:[-*•‣]\s+)?(?:\*\*([^*]{2,34}?)\*\*\s*:?|([^:–—*|]{2,32}?)\s*:)\s*(?:[–—-]\s+)?(.+)$/;
+const listParts = (value) =>
+  value.split(/,\s*(?![^()]*\))/).map((part) => part.trim().replace(/\.$/, "")).filter(Boolean);
+const specLine = (line) => {
+  const match = line.match(SPEC_LINE);
+  if (!match) return null;
+  const parts = listParts(match[3]);
+  return parts.length > 1 && parts.every((part) => part.length <= TAG_MAX)
+    ? { label: (match[1] || match[2]).trim().replace(/:$/, ""), value: match[3] }
+    : null;
+};
+
+const cells = (row) =>
+  row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+
+// Comma lists of short names read as a tray of tags; anything else stays prose.
+const tags = (cell) => {
+  const parts = listParts(cell);
+  return parts.length > 1 && parts.every((part) => part.length <= TAG_MAX)
+    ? `<span class="ask-tags">${parts.map((part) => `<span class="ask-tag">${inline(part)}</span>`).join("")}</span>`
+    : inline(cell);
+};
+
+// A pipe table becomes a specimen: each column name beside its values.
+const table = (rows) => {
+  const [header, ...body] = rows;
+  if (!body.length) return `<p>${tags(header.join(", "))}</p>`;
+  return body
+    .map(
+      (row) =>
+        `<dl class="ask-spec">${header
+          .map((name, i) => (row[i] ? `<dt>${inline(name)}</dt><dd>${tags(row[i])}</dd>` : ""))
+          .join("")}</dl>`,
+    )
+    .join("");
+};
+
+export const formatAnswer = (answer) => {
+  const lines = String(answer).replace(/\r\n?/g, "\n").trim().split("\n");
+  const html = [];
+  let paragraph = [];
+  let list = null;
+  const endParagraph = () => {
+    if (paragraph.length) html.push(`<p>${paragraph.map(inline).join("<br>")}</p>`);
+    paragraph = [];
+  };
+  const endList = () => {
+    if (list) html.push(`<${list.tag}>${list.items.map(item).join("")}</${list.tag}>`);
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) {
+      endParagraph();
+      endList();
+      continue;
+    }
+    if (TABLE_ROW.test(line)) {
+      endParagraph();
+      endList();
+      const rows = [];
+      for (; i < lines.length && TABLE_ROW.test(lines[i]); i++) {
+        if (!TABLE_RULE.test(lines[i])) rows.push(cells(lines[i]));
+      }
+      i--;
+      if (rows.length) html.push(table(rows));
+      continue;
+    }
+    // Two or more labelled lists in a row read as one specimen of tags.
+    const run = [];
+    for (let j = i; j < lines.length; j++) {
+      const spec = lines[j].trim() && specLine(lines[j]);
+      if (!spec) break;
+      run.push(spec);
+    }
+    if (run.length > 1) {
+      endParagraph();
+      endList();
+      html.push(
+        `<dl class="ask-spec">${run.map(({ label, value }) => `<dt>${inline(label)}</dt><dd>${tags(value)}</dd>`).join("")}</dl>`,
+      );
+      i += run.length - 1;
+      continue;
+    }
+    const heading = line.match(HEADING) || line.match(BOLD_LINE);
+    if (heading) {
+      endParagraph();
+      endList();
+      html.push(`<h4>${inline(heading[1].replace(/:$/, ""))}</h4>`);
+      continue;
+    }
+    const bullet = line.match(BULLET),
+      numbered = !bullet && line.match(NUMBERED);
+    if (bullet || numbered) {
+      endParagraph();
+      const tag = bullet ? "ul" : "ol";
+      if (list?.tag !== tag) {
+        endList();
+        list = { tag, items: [] };
+      }
+      list.items.push([(bullet || numbered)[1].trim()]);
+      continue;
+    }
+    // A line straight after a list item (dates, a second sentence) belongs to it.
+    if (list) list.items[list.items.length - 1].push(line.trim());
+    else paragraph.push(line.trim());
+  }
+  endParagraph();
+  endList();
+  return `<div class="ask-md">${html.join("")}</div>`;
 };
 
 export function getFallbackResponse(question) {
