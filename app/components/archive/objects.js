@@ -69,7 +69,7 @@ export function makeDisks(projects){
     box(g,[.123,.245,.016],[.138,.335,.066],plastic,.008);
     const map=canvasMap(420,202,c=>{
       c.fillStyle='#e8dbc1';c.fillRect(0,0,420,202);c.fillStyle=p.color;c.fillRect(0,0,420,16);
-      c.fillStyle='#283026';c.font='38px Georgia';c.fillText(p.name,16,103,380);
+      c.fillStyle='#283026';c.font='38px Georgia';c.fillText(p.diskLabel || p.name,16,103,380);
       c.strokeStyle='#baa986';c.beginPath();c.moveTo(17,144);c.lineTo(400,144);c.stroke();
       c.font='17px monospace';c.fillText('VEDANT KHARE',17,179);
     });
