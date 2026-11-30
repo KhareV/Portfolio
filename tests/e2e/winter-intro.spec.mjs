@@ -230,6 +230,39 @@ test("the session flag the section specs use suppresses the intro before it pain
   await context.close();
 });
 
+test("a background tab during loading still finds the snow field waiting", async ({ page }) => {
+  // The tab's visibility, controlled by the test.
+  await page.addInitScript(() => {
+    window.__visibility = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => window.__visibility,
+    });
+  });
+  const setVisibility = (state) =>
+    page.evaluate((value) => {
+      window.__visibility = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  // Models that never arrive: the intro stays on its loading screen.
+  await page.route(/\/intro\/.*\.glb$/, () => {});
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.locator('.winter-intro[data-phase="loading"]')).toHaveCount(1);
+
+  // A minute away: no fail-open while nobody is looking.
+  await setVisibility("hidden");
+  await page.clock.runFor(60_000);
+  await expect(page.locator('.winter-intro[data-phase="loading"]')).toHaveCount(1);
+
+  // Back, and still stalled: it gives up only after 20 visible seconds.
+  await setVisibility("visible");
+  await page.clock.runFor(15_000);
+  await expect(page.locator('.winter-intro[data-phase="loading"]')).toHaveCount(1);
+  await page.clock.runFor(6_000);
+  await expect(page.locator(INTRO)).toHaveCount(0);
+});
+
 test("a deep link goes straight to its section without loading the intro", async ({ page }) => {
   const requested = watchIntroAssets(page);
   await page.goto("/#about");
