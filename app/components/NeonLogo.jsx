@@ -17,10 +17,13 @@ const FLARE_SECONDS = 2.2;
 const DEFAULT_COLORS = ['#ffc9f4', '#ea6fe0', '#d351b6', '#a6f3fa', '#6fd6f7', '#5aaef0', '#2b4bb8', '#121646'];
 const DEFAULT_FONT = 'Inter, system-ui, sans-serif';
 
+// A real attribute at location 0. Drawing with none bound (gl_VertexID only)
+// makes Firefox emulate attribute 0 on desktop GL, which it flags as an
+// expensive slow path on every draw.
 const VERTEX = `#version 300 es
+layout(location = 0) in vec2 position;
 void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  gl_Position = vec4(position, 0.0, 1.0);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -430,6 +433,15 @@ const NeonLogo = ({
       if (!surface) return undefined;
     }
     const vao = gl.createVertexArray();
+    const corners = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    // One triangle that covers the viewport.
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
     const fieldTexture = makeTexture(gl);
     const paletteTexture = makeTexture(gl);
     const fieldCanvas = document.createElement('canvas');
@@ -783,6 +795,7 @@ const NeonLogo = ({
       canvas.removeEventListener('webglcontextrestored', onRestored);
       if (!gl.isContextLost()) {
         gl.deleteVertexArray(vao);
+        gl.deleteBuffer(corners);
         gl.deleteTexture(fieldTexture);
         gl.deleteTexture(paletteTexture);
         if (surface) gl.deleteProgram(surface.program);

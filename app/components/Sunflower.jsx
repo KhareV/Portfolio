@@ -87,6 +87,7 @@ export default function Sunflower() {
 
     flowerSvg.addEventListener("mousemove", handleMouseMove);
     flowerSvg.addEventListener("mouseleave", handleMouseLeave);
+    flowerSvg.addEventListener("touchstart", handleTouchMove, { passive: true });
     flowerSvg.addEventListener("touchmove", handleTouchMove, {
       passive: true,
     });
@@ -161,6 +162,7 @@ export default function Sunflower() {
       if (rafId !== null) cancelAnimationFrame(rafId);
       flowerSvg.removeEventListener("mousemove", handleMouseMove);
       flowerSvg.removeEventListener("mouseleave", handleMouseLeave);
+      flowerSvg.removeEventListener("touchstart", handleTouchMove);
       flowerSvg.removeEventListener("touchmove", handleTouchMove);
       flowerSvg.removeEventListener("touchend", handleTouchEnd);
       flowerSvg.removeEventListener("touchcancel", handleTouchEnd);
@@ -168,64 +170,14 @@ export default function Sunflower() {
   }, []);
 
   return (
-    <>
-      <style>{`
-        :root {
-          color-scheme: light;
-        }
-
-        body {
-          margin: 0;
-          background: #fefffc;
-        }
-
-        .sunflower-page {
-          min-height: 100vh;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 32px 16px;
-        }
-
-        .flex {
-          display: flex;
-        }
-
-        .justify-center {
-          justify-content: center;
-        }
-
-        .w-\\[200px\\] {
-          width: 200px;
-        }
-
-        .h-\\[250px\\] {
-          height: 250px;
-        }
-
-        @media (min-width: 768px) {
-          .md\\:w-\\[300px\\] {
-            width: 300px;
-          }
-
-          .md\\:h-\\[450px\\] {
-            height: 450px;
-          }
-        }
-      `}</style>
-
-      {/* div, not a second <main> landmark (the shell already renders <main>) */}
-      <div className="sunflower-page">
-        <div className="flex justify-center">
-          <svg
-            ref={svgRef}
-            width="100"
-            height="100"
-            viewBox="0 0 291 467"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-[200px] h-[250px] md:w-[300px] md:h-[450px]"
-          >
+    <svg
+      ref={svgRef}
+      viewBox="0 0 291 467"
+      fill="none"
+      role="img"
+      aria-label="Interactive sunflower made of pixels"
+      className="folio-sunflower"
+    >
             <rect
               x="97.0273"
               y="0.017334"
@@ -6988,9 +6940,6 @@ export default function Sunflower() {
               height="8.04293"
               fill="#8B9914"
             />
-          </svg>
-        </div>
-      </div>
-    </>
+    </svg>
   );
 }

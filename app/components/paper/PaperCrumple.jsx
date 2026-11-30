@@ -61,13 +61,14 @@ export default function PaperCrumple() {
       loading = true;
       const edition = window.innerWidth >= 1280 ? "wide" : "compact";
       try {
-        const [{ mountRoom }, path, studio, steel, ink, aboutPrint] = await Promise.all([
+        const [{ mountRoom }, path, studio, steel, ink, aboutPrint, endpaper, washi] = await Promise.all([
           import("./paperRoom"), loadFoldPath(controller.signal),
-          loadImage("/newimages/lake-atelier.webp"), loadImage("/paper/brushed-steel.png"),
+          loadImage("/paper/moon-window.webp"), loadImage("/paper/brushed-steel.png"),
           loadImage(`/paper/home-ink-${edition}.webp`), loadImage(`/paper/about-${edition}.webp`),
+          loadImage("/paper/endpaper.webp"), loadImage("/paper/plum-washi.webp"),
         ]);
         if (disposed) return;
-        assets = { mountRoom, path, studio, steel, ink, aboutPrint };
+        assets = { mountRoom, path, studio, steel, ink, aboutPrint, endpaper, washi };
         activate();
       } catch {
         stop();
