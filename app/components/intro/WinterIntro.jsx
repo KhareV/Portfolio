@@ -21,6 +21,7 @@ import dynamic from "next/dynamic";
 import SceneBoundary from "../SceneBoundary";
 import WinterCurtain from "./WinterCurtain";
 import {
+  ARRIVAL,
   DRAG_MULTIPLIER,
   MOUSE_POSITION_SENSITIVITY,
   MOUSE_ROTATION_SENSITIVITY,
@@ -168,6 +169,15 @@ const pageIsFree = () => {
 
 const isAtTop = () => window.scrollY <= 1;
 
+const smoothstep = ([edge0, edge1], value) => {
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+};
+
+// Scroll moves the camera more finely through the arrival.
+const scrollStep = (position, steps) =>
+  steps * SCROLL_SPEED * (position >= ARRIVAL.start ? ARRIVAL.scrollFactor : 1);
+
 // The shared state between the DOM and the WebGL halves: the scroll target
 // the input writes, the smoothed progress the camera rig writes back, and the
 // hand-off hooks. Mutated in place every frame, never rendered from.
@@ -185,6 +195,12 @@ const createDriver = () => {
     listeners: { onReveal: null, onHandOff: null, onComplete: null },
     bar: null,
     hint: null,
+    // the arrival: the page behind the opening, the 3D layer, the light
+    page: null,
+    scene: null,
+    bloom: null,
+    focus: { x: 0.5, y: 0.42 },
+    arrivalKey: "",
     reveal() {
       if (revealed) return;
       revealed = true;
@@ -211,10 +227,59 @@ const createDriver = () => {
       completed = false;
       this.target = Math.min(
         this.max,
-        Math.max(this.min, this.progress + steps * SCROLL_SPEED),
+        Math.max(this.min, this.progress + scrollStep(this.progress, steps)),
       );
     },
+    // Back to normal: the page at full size, nothing over it.
+    clearArrival() {
+      this.arrivalKey = "";
+      if (this.page) {
+        this.page.style.transform = "";
+        this.page.style.transformOrigin = "";
+        this.page.style.willChange = "";
+      }
+      if (this.scene) this.scene.style.opacity = "";
+      if (this.bloom) this.bloom.style.opacity = "0";
+    },
+    arrival(progress) {
+      // Until just before the opening comes into view the page is hidden
+      // behind the scene: leave it untouched (no scaled layer to keep).
+      if (progress < ARRIVAL.pageFrom) {
+        if (this.arrivalKey) this.clearArrival();
+        return;
+      }
+      const zoom = smoothstep(ARRIVAL.zoom, progress);
+      const scale =
+        ARRIVAL.pageStartScale + (1 - ARRIVAL.pageStartScale) * zoom;
+      const walls = 1 - smoothstep(ARRIVAL.fade, progress);
+      const light =
+        ARRIVAL.bloomPeak *
+        Math.sin(Math.PI * smoothstep(ARRIVAL.bloom, progress));
+      const fx = this.focus.x * window.innerWidth;
+      const fy = this.focus.y * window.innerHeight;
+      const key = `${scale.toFixed(4)}|${walls.toFixed(3)}|${light.toFixed(3)}|${fx.toFixed(1)}|${fy.toFixed(1)}`;
+      if (key === this.arrivalKey) return;
+      this.arrivalKey = key;
+      if (this.page) {
+        if (scale >= 0.9999) {
+          this.page.style.transform = "";
+          this.page.style.willChange = "";
+        } else {
+          // the page grows around the point the camera is heading for
+          this.page.style.transformOrigin = "0 0";
+          this.page.style.willChange = "transform";
+          this.page.style.transform = `translate3d(${fx}px, ${fy}px, 0) scale(${scale}) translate3d(${-fx}px, ${-fy}px, 0)`;
+        }
+      }
+      if (this.scene)
+        this.scene.style.opacity = walls >= 0.999 ? "" : String(walls);
+      if (this.bloom) {
+        this.bloom.style.opacity = String(light);
+        this.bloom.style.transform = `translate3d(${fx}px, ${fy}px, 0)`;
+      }
+    },
     frame(progress) {
+      this.arrival(progress);
       const amount = Math.min(
         1,
         Math.max(0, (progress - ROUTE_START) / (ROUTE_END - ROUTE_START)),
@@ -265,6 +330,8 @@ export default function WinterIntro({
   const [driver] = useState(createDriver);
   const barRef = useRef(null);
   const hintRef = useRef(null);
+  const sceneRef = useRef(null);
+  const bloomRef = useRef(null);
   const phaseRef = useRef(phase);
   const onLoadingStartRef = useRef(onLoadingStart);
   useEffect(() => {
@@ -278,18 +345,26 @@ export default function WinterIntro({
     phaseRef.current = phase;
     driver.bar = barRef.current;
     driver.hint = hintRef.current;
+    driver.scene = sceneRef.current;
+    driver.bloom = bloomRef.current;
+    driver.page = document.getElementById("top");
     driver.listeners.onReveal = onReveal;
     driver.listeners.onHandOff = () => {
+      driver.clearArrival();
       phaseRef.current = "docked";
       setPhase("docked");
       onComplete?.();
     };
     driver.listeners.onComplete = () => {
+      driver.clearArrival();
       phaseRef.current = "done";
       setPhase("done");
       onComplete?.();
     };
   });
+
+  // Never leave the page transformed behind us.
+  useEffect(() => () => driver.clearArrival(), [driver]);
 
   // The home page must be ready before the visitor may walk into it.
   useEffect(() => {
@@ -478,7 +553,7 @@ export default function WinterIntro({
     const advance = (steps) => {
       driver.target = Math.min(
         driver.max,
-        Math.max(driver.min, driver.target + steps * SCROLL_SPEED),
+        Math.max(driver.min, driver.target + scrollStep(driver.target, steps)),
       );
     };
 
@@ -575,7 +650,7 @@ export default function WinterIntro({
       style={{ "--winter-curtain-fade": `${CURTAIN_FADE_MS}ms` }}
     >
       {(active || (phase === "docked" && sceneMounted)) && (
-        <div className="winter-intro__scene">
+        <div ref={sceneRef} className="winter-intro__scene">
           <SceneBoundary
             name="winter-intro"
             fallback={<FailOpen onFail={handleFailure} />}
@@ -589,6 +664,9 @@ export default function WinterIntro({
           </SceneBoundary>
         </div>
       )}
+
+      {/* Light from the tunnel's opening during the arrival. */}
+      <div ref={bloomRef} className="winter-intro__bloom" aria-hidden="true" />
 
       {curtainUp && (
         <div
