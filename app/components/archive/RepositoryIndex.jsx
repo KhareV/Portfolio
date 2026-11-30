@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ArrowUpRight, Star } from "lucide-react";
 import { dateText } from "./calendar";
+import ProblemLedger from "./ProblemLedger";
 const palette=["#315d49","#ae8747","#a95d41","#616d82","#81946b","#6f5856","#afa496"];
 
-export default function RepositoryIndex({data,art,selected,calendar}) {
+export default function RepositoryIndex({data,art,selected,calendar,ledger}) {
   const [page,setPage]=useState(0);
   const {repos,langData,user,totalStars,cachedAt}=data;
   const rows=4, first=Math.min(Math.max(0,Math.ceil(repos.length/rows)-1),page)*rows;
@@ -32,6 +33,7 @@ export default function RepositoryIndex({data,art,selected,calendar}) {
       <section className="archive-highlight"><h3>Most starred</h3>{repos[0] && <a href={repos[0].html_url} target="_blank" rel="noreferrer">{repos[0].name.replaceAll("-"," ")} <ArrowUpRight size={15}/></a>}
       <p>{repos[0]?.stargazers_count} of {totalStars} stars across {user?.public_repos} public repositories.</p></section>
     </div>
-    <footer className="archive-colophon"><span>Repository record · {dateText(cachedAt)}</span><span>Calendar · {dateText(calendar.asOf)}</span></footer>
+    {ledger && <ProblemLedger ledger={ledger}/>}
+    <footer className="archive-colophon"><span>Repository record · {dateText(cachedAt)}</span>{ledger && <span>Problem ledger · {dateText(ledger.asOf)}</span>}<span>Calendar · {dateText(calendar.asOf)}</span></footer>
   </div>
 }
