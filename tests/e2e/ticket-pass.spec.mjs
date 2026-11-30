@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { dismissConsentIfShown, mockGithub } from "./helpers.mjs";
 
 test("About ticket tears on demand, scroll carries it into the archive slot @xbrowser", async ({ page, context }) => {

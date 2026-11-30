@@ -1,5 +1,5 @@
 // P-01/P-02/P-03/P-20: a failed third-party or asset request must never replace the whole portfolio.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub, collectErrors, dismissConsentIfShown, scrollToId } from "./helpers.mjs";
 
 const SECTIONS = ["hero", "about", "projects", "contact", "work"];

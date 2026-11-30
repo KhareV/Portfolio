@@ -1,5 +1,5 @@
 // P-06: cold hash deep links, early nav clicks, back/forward must land on the target section.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub } from "./helpers.mjs";
 
 const landedOn = async (page, id) =>
