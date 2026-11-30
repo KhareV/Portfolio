@@ -25,7 +25,7 @@ const nextConfig = {
       // every visit by default (max-age=0). Their names are stable rather than
       // hashed, so cache them for a week and refresh in the background after.
       {
-        source: "/:dir(archive|assets|cocoon|draco|dusk|intro|models|newimages|paper|pokeball|textures)/:path*",
+        source: "/:dir(archive|assets|cocoon|cursor|draco|dusk|intro|models|newimages|paper|pokeball|textures)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }],
       },
     ];
