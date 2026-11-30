@@ -9,7 +9,6 @@ import SceneBoundary from "./SceneBoundary";
 // revealed/hydrated after React's batched-reveal throttle (~300 ms).
 import Navbar from "../sections/Navbar";
 import Hero from "../sections/Hero";
-import TimeBands from "./TimeBands";
 import { setScrollOwner } from "../lib/scrollOwner";
 import ExperienceBridge from "./pokeball/ExperienceBridge";
 import PaperCrumple from "./paper/PaperCrumple";
@@ -407,7 +406,7 @@ const AppContent = () => {
         />
       )}
 
-      <main className="relative z-10 overflow-x-clip">
+      <main id="top" className="relative z-10 overflow-x-clip">
         <div className="bg-[#FEFFFC]">
           {shouldRenderPointer && (
             <Guarded>
@@ -441,35 +440,20 @@ const AppContent = () => {
             </>
           )}
 
-          {shouldRenderStageThree && (
-            <>
-              {shouldRenderCocoon && (
-                <Guarded>
-                  <div className="cocoon-exhibit">
-                    <CocoonCanvas />
-                  </div>
-                </Guarded>
-              )}
-
-              <Guarded>
-                <TimeBands />
-              </Guarded>
-            </>
+          {shouldRenderStageThree && shouldRenderCocoon && (
+            <Guarded>
+              <div className="cocoon-exhibit">
+                <CocoonCanvas />
+              </div>
+            </Guarded>
           )}
         </div>
       </main>
 
       {shouldRenderStageThree && (
-        <>
-          <div
-            className="relative z-10 h-[110vh] pointer-events-none"
-            aria-hidden="true"
-          />
-
-          <Guarded>
-            <Footer />
-          </Guarded>
-        </>
+        <Guarded>
+          <Footer />
+        </Guarded>
       )}
 
       <div id="my-modal" />
