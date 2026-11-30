@@ -21,7 +21,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera, useGLTF, useProgress } from "@react-three/drei";
 import WinterField from "./WinterField";
 import { buildSky, loadSkyFaces } from "./skyTextures";
-import { collectSceneTextures, streamTextures } from "./textureStreamer";
+import { collectSceneTextures, streamTextures } from "../../lib/textureStreamer";
 import Restaurant from "./Restaurant";
 import {
   ARRIVAL,
