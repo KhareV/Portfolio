@@ -24,6 +24,8 @@ import { buildSky, loadSkyFaces } from "./skyTextures";
 import { collectSceneTextures, streamTextures } from "./textureStreamer";
 import Restaurant from "./Restaurant";
 import {
+  ARRIVAL,
+  ARRIVAL_FOCUS_PROGRESS,
   MOUSE_LERP,
   PORTAL_CORNERS,
   POSITION_LERP,
@@ -40,7 +42,7 @@ import {
 } from "./introRoute";
 
 // The paper's visibility in the demo; before that it could peek over the hills.
-const PORTAL_RANGE = [0.755, 0.99];
+const PORTAL_RANGE = [ARRIVAL.pageFrom, 0.99];
 
 const portalGeometry = () => {
   const geometry = new THREE.BufferGeometry().setFromPoints(PORTAL_CORNERS);
@@ -93,6 +95,8 @@ function HomePortal({ driver }) {
 
 // Scratch objects for the rig (no per-frame allocation).
 const routePoint = new THREE.Vector3();
+const focusPoint = new THREE.Vector3();
+const ARRIVAL_FOCUS = cameraCurve.getPoint(ARRIVAL_FOCUS_PROGRESS);
 const routeRotation = new THREE.Quaternion();
 const projected = PORTAL_CORNERS.map(() => new THREE.Vector3());
 const SCREEN_CORNERS = [
@@ -150,10 +154,15 @@ function RouteRig({ driver }) {
 
     const target = Math.min(driver.max, Math.max(driver.min, driver.target));
     driver.target = target;
+    // A softer glide through the arrival.
+    const glide =
+      Math.max(driver.progress, target) >= ARRIVAL.start
+        ? ARRIVAL.progressLerp
+        : PROGRESS_LERP;
     let progress = THREE.MathUtils.lerp(
       driver.progress,
       target,
-      frameFactor(PROGRESS_LERP, delta),
+      frameFactor(glide, delta),
     );
     if (Math.abs(target - progress) < 1e-6) progress = target;
     driver.progress = progress;
@@ -199,6 +208,16 @@ function RouteRig({ driver }) {
       portalCoversView(camera)
     ) {
       driver.handOff();
+    }
+
+    // Where the camera is heading (the tunnel's exit), on screen: the home
+    // page grows around this point during the arrival.
+    if (progress >= ARRIVAL.pageFrom) {
+      focusPoint.copy(ARRIVAL_FOCUS).project(camera);
+      if (focusPoint.z < 1) {
+        driver.focus.x = THREE.MathUtils.clamp((focusPoint.x + 1) / 2, 0, 1);
+        driver.focus.y = THREE.MathUtils.clamp((1 - focusPoint.y) / 2, 0, 1);
+      }
     }
 
     driver.frame(progress);

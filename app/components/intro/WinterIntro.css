@@ -49,6 +49,35 @@ html[data-intro="skip"] .winter-intro {
   height: 100%;
 }
 
+/* ---------- arrival: light from the tunnel's opening ---------- */
+/* A large soft disc centred on the point the camera is heading for (moved by
+   transform, faded by opacity: compositor-only, no repaint per frame). */
+.winter-intro__bloom {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 110vmax;
+  height: 110vmax;
+  margin: -55vmax 0 0 -55vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 250, 244, 0.92) 0%,
+    rgba(255, 238, 228, 0.5) 18%,
+    rgba(246, 226, 236, 0.16) 36%,
+    rgba(246, 226, 236, 0) 52%
+  );
+  /* light, not fog: brightens what is under it without greying it */
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.winter-intro[data-phase="docked"] .winter-intro__bloom {
+  opacity: 0 !important;
+}
+
 /* ---------- loading screen: dusk sky, snow hills, snowfall, greeting ---------- */
 .winter-intro__curtain {
   position: absolute;

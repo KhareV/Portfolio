@@ -261,6 +261,21 @@ body {
   transform-origin: center;
 }
 
+/* Site cursor: the tilted arrow with a cyan edge and soft shadow. It used to
+   be an SVG moved by JavaScript on every mousemove, so it froze whenever the
+   main thread was busy (e.g. while the intro loads). As a CSS cursor the
+   system draws it, so it never lags. Same artwork (public/cursor, rendered
+   from the old SVG at 1x and 2x), same hotspot, same audience: a precise
+   mouse, motion allowed. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html,
+  html * {
+    cursor: url("/cursor/pointer.png") 4 4, auto !important;
+    cursor: -webkit-image-set(url("/cursor/pointer.png") 1x, url("/cursor/pointer@2x.png") 2x) 4 4, auto !important;
+    cursor: image-set(url("/cursor/pointer.png") 1x, url("/cursor/pointer@2x.png") 2x) 4 4, auto !important;
+  }
+}
+
 @layer utilities {
   .custom-bg {
     @apply bg-background/20 border border-accent/30 border-solid backdrop-blur-[6px] shadow-glass-inset hover:shadow-glass-sm;
