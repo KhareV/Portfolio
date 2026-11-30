@@ -40,8 +40,11 @@ const IntroCanvas = dynamic(() => import("./IntroCanvas"), { ssr: false });
 // section e2e specs use it to start on the home page.
 export const INTRO_SKIP_KEY = "winter-intro:skipped";
 const CURTAIN_FADE_MS = 900;
-// Give up on a load that never finishes rather than hold the page hostage.
-const LOAD_TIMEOUT_MS = 25000;
+// Give up on a load that has stopped making progress rather than hold the
+// page hostage. Only time the tab is visible counts: in a background tab the
+// browser pauses the frames the scene loads in, and coming back should find
+// the snow field waiting, not the home page.
+const LOAD_STALL_MS = 20000;
 // Longest the walk waits for the page underneath to finish mounting.
 const SETTLE_WAIT_MS = 4000;
 // Trackpad momentum keeps firing wheel events after the hand-off; without this
@@ -71,6 +74,38 @@ const KEY_STEPS = {
   PageDown: 8,
   " ": 8,
   PageUp: -8,
+};
+
+// setTimeout that only counts time while the page is visible.
+const visibleTimeout = (callback, ms) => {
+  let remaining = ms;
+  let startedAt = 0;
+  let timerId = null;
+  const run = () => {
+    if (timerId !== null || document.visibilityState !== "visible") return;
+    startedAt = performance.now();
+    timerId = window.setTimeout(() => {
+      timerId = null;
+      document.removeEventListener("visibilitychange", onVisibility);
+      callback();
+    }, remaining);
+  };
+  const pause = () => {
+    if (timerId === null) return;
+    window.clearTimeout(timerId);
+    timerId = null;
+    remaining = Math.max(0, remaining - (performance.now() - startedAt));
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") run();
+    else pause();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  run();
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    if (timerId !== null) window.clearTimeout(timerId);
+  };
 };
 
 const shouldSkipIntro = () => {
@@ -415,10 +450,10 @@ export default function WinterIntro({
   }, [driver]);
 
   useEffect(() => {
+    // Restarted by every bit of progress (downloads, texture streaming).
     if (phase !== "loading") return undefined;
-    const timerId = window.setTimeout(handleFailure, LOAD_TIMEOUT_MS);
-    return () => window.clearTimeout(timerId);
-  }, [phase, handleFailure]);
+    return visibleTimeout(handleFailure, LOAD_STALL_MS);
+  }, [phase, handleFailure, loadPercent]);
 
   const handleReady = useCallback(() => setSceneReady(true), []);
 
