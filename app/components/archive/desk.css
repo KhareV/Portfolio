@@ -129,7 +129,7 @@
    above the page (.dusk-host) until Let's Talk is revealed. */
 .dusk-travel {height:0}
 .archive-desk[data-scene] .project-landing {position:sticky;top:min(0px, calc(100svh - var(--landing-h, 100svh)))}
-.archive-desk[data-scene] .dusk-travel {height:125svh}
+.archive-desk[data-scene] .dusk-travel {height:calc(125svh + var(--dusk-hold, 0px))}
 .desk-light {opacity:var(--gobo,1)}
 .dusk-host {position:fixed;left:0;right:0;top:0;height:100svh;z-index:45;pointer-events:none}
 .blank-bay {position:relative;flex:1;min-width:0;display:grid;justify-items:stretch;align-content:end}
@@ -137,6 +137,6 @@
 .disk-art--blank b {font-style:italic}
 .blank-bay .bay-label {color:#6b6553;background:transparent;border-style:dashed}
 @media(max-width:760px){
-  .archive-desk[data-scene] .dusk-travel {height:70svh}
+  .archive-desk[data-scene] .dusk-travel {height:calc(70svh + var(--dusk-hold, 0px))}
 }
 @media(prefers-reduced-motion:reduce){.archive-desk .dusk-travel{height:0}}
