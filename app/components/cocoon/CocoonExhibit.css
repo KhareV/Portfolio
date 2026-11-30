@@ -1,0 +1,55 @@
+/* The cocoon as an exhibit: the stage runs edge to edge and its top and
+   bottom dissolve into the page, so the visitor walks into the dark room and
+   back out instead of meeting a grey card. The mask works on whatever colour
+   the scene paints, including the backdrop it shifts while hatching. */
+.cocoon-exhibit {
+  position: relative;
+  margin: clamp(24px, 5vw, 64px) 0;
+  -webkit-mask-image: linear-gradient(180deg, #0000 0%, #000 13%, #000 87%, #0000 100%);
+  mask-image: linear-gradient(180deg, #0000 0%, #000 13%, #000 87%, #0000 100%);
+}
+.cocoon-placard {
+  position: absolute;
+  left: clamp(20px, 6vw, 96px);
+  bottom: 17%;
+  z-index: 2;
+  max-width: 22rem;
+  pointer-events: none;
+  color: #f7f3ea;
+  text-shadow: 0 1px 12px #0006;
+  opacity: .82;
+  transition: opacity .4s ease;
+}
+.cocoon-exhibit:hover .cocoon-placard,
+.cocoon-exhibit:focus-within .cocoon-placard { opacity: 1; }
+.cocoon-placard h2 {
+  font: italic 400 clamp(30px, 3.2vw, 46px)/1 Georgia, "Times New Roman", serif;
+  letter-spacing: -.035em;
+}
+.cocoon-placard p {
+  margin-top: 6px;
+  font: italic 15px/1.45 Georgia, serif;
+  color: #e9e2d2;
+}
+.cocoon-placard ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 14px;
+  font: 12.5px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: .01em;
+  color: #ece6d8;
+  list-style: none;
+  padding: 0;
+}
+.cocoon-placard kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 5px;
+  padding: 1px 6px;
+  border: 1px solid #f7f3ea66;
+  border-radius: 5px;
+  font: 600 11px/1.5 system-ui, sans-serif;
+  text-align: center;
+  background: #ffffff14;
+}

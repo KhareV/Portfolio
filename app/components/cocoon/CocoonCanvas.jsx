@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import "./CocoonExhibit.css";
 
 export default function CocoonCanvas() {
   const container = useRef(null);
@@ -64,6 +65,15 @@ export default function CocoonCanvas() {
       <video ref={opening} muted loop playsInline preload="none" aria-hidden="true"
         poster="/cocoon/preview.webp" src="/cocoon/opening.mp4"
         className="absolute inset-0 h-full w-full object-cover" />
+      <div className="cocoon-placard">
+        <h2>Chromastone</h2>
+        <p>Spun from silk, one strand at a time.</p>
+        <ul>
+          <li>Drag to orbit</li>
+          <li><kbd>Space</kbd>pause</li>
+          <li><kbd>R</kbd>hatch</li>
+        </ul>
+      </div>
     </div>
   );
 }
