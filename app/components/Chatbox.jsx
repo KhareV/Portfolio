@@ -24,7 +24,7 @@ const starterQuestions = [
 
 const AUTO_QUESTION = "who are you?";
 const AUTO_ANSWER =
-  "hey, i'm vedant. cs at VIT Chennai, joining Walmart Global Tech as an sde in jan 2027. i've built 40+ projects, won a few hackathons, and mostly build full-stack things with a bit of ai and blockchain mixed in. ask me anything.";
+  "hey, i'm vedant. cs at VIT Chennai, 40+ projects, a few hackathon wins, and i mostly build full-stack things with a bit of ai and blockchain mixed in. ask me anything.";
 
 const CHAT_REQUEST_TIMEOUT_MS = 20000;
 const CONNECTION_ERROR_ANSWER =
