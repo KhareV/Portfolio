@@ -180,19 +180,6 @@
     font-size: 1.1rem !important;
   }
 
-  /* Work experience tablet */
-  .work-container {
-    grid-template-columns: 1fr 2fr !important;
-    gap: 2rem !important;
-  }
-
-  .work-canvas {
-    height: 380px !important;
-  }
-
-  .work-content {
-    padding: 1.5rem !important;
-  }
 
   /* Navigation tablet */
   .floating-navigation {
@@ -665,16 +652,6 @@
     word-break: break-word;
   }
 
-  /* Work experience fixes */
-  .work-container {
-    grid-template-columns: 1fr !important;
-    gap: 1.5rem !important;
-  }
-
-  .work-content {
-    width: 100% !important;
-    padding: 1rem !important;
-  }
 
   /* Reduce motion for performance */
   @media (prefers-reduced-motion: reduce) {
@@ -833,10 +810,6 @@
     margin: 0 auto !important;
   }
 
-  /* Work experience for iPad portrait */
-  .work-container {
-    grid-template-columns: 1fr 1.5fr !important;
-  }
 }
 
 /* ====== IPAD PRO PORTRAIT (1024px - 1112px) ====== */

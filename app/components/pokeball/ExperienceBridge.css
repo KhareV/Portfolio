@@ -93,13 +93,8 @@
   background: color-mix(
     in srgb,
     #a6fdff calc(100% * var(--poke-light)),
-    #d8dfcd
+    #d9dccd
   );
-}
-.poke-bridge[data-project] .work-content {
-  background-color: rgb(248 250 244 / var(--poke-paper));
-  border-color: rgb(217 223 209 / var(--poke-paper));
-  box-shadow: 0 12px 28px rgb(63 86 42 / calc(0.08 * var(--poke-paper)));
 }
 .poke-bridge[data-project] .work-content_logo {
   opacity: var(--poke-ink);
