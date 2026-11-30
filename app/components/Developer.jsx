@@ -62,7 +62,7 @@ const normalizeAnimationName = (animationName) => {
 // the handle attaches, so a selection made while the assets load is not lost
 // (previously a mount-time effect forced the prop's "idle" over it).
 const Developer = React.forwardRef(
-  ({ animationName = FALLBACK_ANIMATION, ...props }, ref) => {
+  ({ animationName = FALLBACK_ANIMATION, onModelDraw, ...props }, ref) => {
     const group = useRef();
     const activeAnimationRef = useRef(FALLBACK_ANIMATION);
     const pendingAnimationRef = useRef(normalizeAnimationName(animationName));
@@ -188,8 +188,12 @@ const Developer = React.forwardRef(
           return true;
         }
 
-        actions[activeAnimationRef.current]?.fadeOut(0.32);
-        nextAction.reset().fadeIn(0.32).play();
+        nextAction.reset();
+        if (!force) {
+          actions[activeAnimationRef.current]?.fadeOut(0.32);
+          nextAction.fadeIn(0.32);
+        }
+        nextAction.play();
         if (typeof window !== "undefined" && window.__PORTFOLIO_ANIMATION_PROBE__ === true) {
           (window.__workAnimationLog ||= []).push({
             at: Math.round(performance.now()),
@@ -341,6 +345,7 @@ const Developer = React.forwardRef(
         />
         <skinnedMesh
           name="Wolf3D_Head"
+          onAfterRender={onModelDraw}
           geometry={nodes.Wolf3D_Head.geometry}
           material={materials.Wolf3D_Skin}
           skeleton={nodes.Wolf3D_Head.skeleton}

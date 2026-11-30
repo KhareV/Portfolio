@@ -241,14 +241,29 @@ test.describe("work avatar animation identity", () => {
 
   test("a row hovered while the avatar is still loading is played once it loads", async ({ page, context }) => {
     const { release } = await openWork(page, context, { holdAnimations: true });
-    // the canvas exists but the clips are held back
-    await expect(page.locator("#work canvas")).toHaveCount(1, { timeout: 20_000 });
+    // A quick jump can beat the clip downloads. Keep the idle portrait visible
+    // until the live avatar has actually drawn, including while a row is hovered.
+    const poster = page.locator("#work .work-avatar-poster");
+    const scene = page.locator("#work .work-avatar-scene");
+    await expect(scene.locator("canvas")).toHaveCount(1, { timeout: 20_000 });
+    await expect(poster).toBeInViewport();
+    await expect(poster).toHaveCSS("opacity", "1");
+    await expect(scene).toHaveCSS("opacity", "0");
+    expect(await poster.evaluate(async (el) => {
+      const url = getComputedStyle(el).backgroundImage.match(/^url\("(.*)"\)$/)?.[1];
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return image.naturalWidth;
+    })).toBeGreaterThan(0);
     const ispace = await center(row(page, /^iSpace College Club/));
     await page.mouse.move(ispace.x, ispace.y, { steps: 3 });
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => Boolean(window.__workAnimation))).toBe(false);
     release();
     await waitForAvatar(page);
+    await expect(scene).toHaveCSS("opacity", "1");
+    await expect(poster).toHaveCSS("opacity", "0");
     await expectOnly(page, "swing", { timeout: 5000 });
     await page.mouse.move((await neutralPoint(page)).x, (await neutralPoint(page)).y, { steps: 3 });
     await expectOnly(page, "idle");

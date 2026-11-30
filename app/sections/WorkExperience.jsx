@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { motion, useInView } from "framer-motion";
+import { motion } from "framer-motion";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 
@@ -13,14 +13,7 @@ import "./WorkExperience.css";
 
 const WorkExperienceScene = dynamic(
   () => import("../components/WorkExperienceScene.jsx"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
-        Loading 3D preview...
-      </div>
-    ),
-  },
+  { ssr: false },
 );
 
 const IDLE_ANIMATION_DELAY_MS = 180;
@@ -52,6 +45,7 @@ const ANIMATION_BY_ROW = new Map(
 const WorkExperience = ({ disableHeavyVisuals = false }) => {
   const { isMobile } = useDeviceDetection();
   const sectionRef = useRef(null);
+  const avatarRef = useRef(null);
   const developerHandleRef = useRef(null);
   const idleAnimationTimerRef = useRef(null);
   const desiredAnimationRef = useRef(FALLBACK_ANIMATION);
@@ -61,24 +55,34 @@ const WorkExperience = ({ disableHeavyVisuals = false }) => {
   const hoveredRowRef = useRef(null);
   const pinnedRowRef = useRef(null);
   const keyboardRowRef = useRef(null);
-  const [hasEnteredView, setHasEnteredView] = useState(false);
-  const isInView = useInView(sectionRef, {
-    amount: 0.18,
-    margin: "0px 0px -10% 0px",
-  });
+  const shouldUseScene = !isMobile && !disableHeavyVisuals;
+  const [scenePrepared, setScenePrepared] = useState(false);
+  const [isInView, setIsInView] = useState(false);
 
   useEffect(() => {
-    if (isInView) {
-      setHasEnteredView(true);
-    }
-  }, [isInView]);
-
-  useEffect(() => {
+    if (!shouldUseScene) return;
     const section = sectionRef.current;
-    const prepare = () => setHasEnteredView(true);
+    const avatar = avatarRef.current;
+    const prepare = () => {
+      setScenePrepared(true);
+      proximity.disconnect();
+      section.removeEventListener("prepare-experience", prepare);
+    };
+    const proximity = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) prepare();
+    }, { rootMargin: "800px 0px" });
+    const visibility = new IntersectionObserver(([entry]) => {
+      setIsInView(entry.isIntersecting);
+    });
+    proximity.observe(avatar);
+    visibility.observe(avatar);
     section.addEventListener("prepare-experience", prepare);
-    return () => section.removeEventListener("prepare-experience", prepare);
-  }, []);
+    return () => {
+      proximity.disconnect();
+      visibility.disconnect();
+      section.removeEventListener("prepare-experience", prepare);
+    };
+  }, [shouldUseScene]);
 
   const clearIdleAnimationTimer = useCallback(() => {
     if (idleAnimationTimerRef.current == null) {
@@ -190,8 +194,6 @@ const WorkExperience = ({ disableHeavyVisuals = false }) => {
     };
   }, [clearIdleAnimationTimer]);
 
-  const shouldUseScene = !isMobile && !disableHeavyVisuals;
-  const shouldMountScene = shouldUseScene && hasEnteredView;
   const isSceneActive = shouldUseScene && isInView;
 
   // When the section scrolls out of view, drop hover/tap state that no longer
@@ -230,25 +232,17 @@ const WorkExperience = ({ disableHeavyVisuals = false }) => {
       </header>
 
       <div className={`work-container${shouldUseScene ? "" : " work-container--solo"}`}>
-        {shouldUseScene && shouldMountScene && (
-          <SceneBoundary
-            name="WorkExperienceScene"
-            fallback={
-              <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
-                3D preview unavailable.
-              </div>
-            }
-          >
-            <WorkExperienceScene
-              developerRef={attachDeveloper}
-              isActive={isSceneActive}
-            />
-          </SceneBoundary>
-        )}
-
-        {shouldUseScene && !shouldMountScene && (
-          <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
-            3D preview loads on view.
+        {shouldUseScene && (
+          <div className="work-canvas" ref={avatarRef}>
+            {scenePrepared && (
+              <SceneBoundary name="WorkExperienceScene">
+                <WorkExperienceScene
+                  developerRef={attachDeveloper}
+                  isActive={isSceneActive}
+                />
+              </SceneBoundary>
+            )}
+            <div className="work-avatar-poster" aria-hidden="true" />
           </div>
         )}
 
