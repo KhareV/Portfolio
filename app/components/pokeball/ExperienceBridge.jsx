@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createBufferParking } from "../../lib/bufferParking";
 import "./ExperienceBridge.css";
 
 export default function ExperienceBridge({ contact, experience }) {
@@ -37,7 +38,9 @@ export default function ExperienceBridge({ contact, experience }) {
       runway = 0;
     let contactEl = null,
       work = null,
-      printDirty = true;
+      printDirty = true,
+      // Frees the stage's drawing buffers while the bridge is far away.
+      parking = null;
     const smooth = (a, b, p) => {
       const n = Math.min(1, Math.max(0, (p - a) / (b - a)));
       return n * n * (3 - 2 * n);
@@ -62,6 +65,8 @@ export default function ExperienceBridge({ contact, experience }) {
       ++version;
       loading = false;
       release();
+      parking?.dispose();
+      parking = null;
       scene?.dispose();
       scene = null;
       measured = false;
@@ -110,6 +115,7 @@ export default function ExperienceBridge({ contact, experience }) {
       }
       if (active) {
         try {
+          parking?.restore();
           scene.draw(p);
         } catch {
           fail();
@@ -221,6 +227,7 @@ export default function ExperienceBridge({ contact, experience }) {
         }
         loading = false;
         scene = next;
+        parking = createBufferParking(canvas, root);
         measure();
       } catch {
         if (!disposed && version === key) fail();
