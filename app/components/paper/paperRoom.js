@@ -5,6 +5,8 @@ import { createPaperCrane } from "./paperCrane";
 import { furnishStudio } from "./paperStudio";
 import { createDaylight } from "./paperDaylight";
 import { createFrameGovernor } from "../../lib/frameGovernor";
+import { collectSceneTextures, streamTextures } from "../../lib/textureStreamer";
+import { createBufferParking } from "../../lib/bufferParking";
 
 const ease = THREE.MathUtils.smootherstep;
 const mix = THREE.MathUtils.lerp;
@@ -249,6 +251,10 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   const aboutSlot = about.parentElement;
   let visible = false;
   let needsRender = true;
+  // Shaders compiled and textures resident (see the warm-up below mount).
+  let warm = false;
+  let streaming = null;
+  let parking = null;
   let watching = false;
 
   // Use a 2D compositor transform for the printed face. WebKit can flatten
@@ -409,7 +415,14 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     // The studio is stationary while a live page fills the viewport.
     const meshPose = position < homeEdge ? "home" : position >= aboutEdge ? "about" : "fold";
     if (needsRender || meshPose === "fold" || meshPose !== lastMeshPose) {
+      if (!warm) {
+        // Still warming up: drawn once it is (warm-up asks for that), unless
+        // the visitor is already in the fold, which needs every texture now.
+        if (!active) return;
+        streaming?.flush();
+      }
       if (meshPose === "fold") governor.tick();
+      parking?.restore();
       renderer.render(scene, camera);
       lastMeshPose = meshPose;
       needsRender = false;
@@ -431,18 +444,50 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
   const observer = new IntersectionObserver(([entry]) => observeScroll(entry.isIntersecting),
     { rootMargin: "110% 0px" });
   observer.observe(root);
+  // Far from the fold its drawing buffer is released; coming back, the room
+  // is redrawn while it is still off-screen.
+  parking = createBufferParking(canvas, root, {
+    onRestore: () => {
+      needsRender = true;
+      requestPaint();
+    },
+  });
   canvas.addEventListener("webglcontextlost", onLoss);
   const sizes = new ResizeObserver(measure);
   sizes.observe(hero);
   sizes.observe(about);
   window.addEventListener("resize", measure);
   measure();
-  // Upload both fold textures and compile both shaders before they are needed.
-  for (const face of [home, incoming]) renderer.initTexture(face.texture);
-  renderer.initTexture(plateInk);
-  renderer.initTexture(endpaper);
-  renderer.initTexture(incoming.washi);
-  renderer.compile(scene, camera);
+  // Compile every shader and upload every texture (both fold sheets too)
+  // before the room is first drawn, without blocking the page: the shaders
+  // in parallel where the browser can, the textures a few tiles per frame.
+  // Done in one go here, this was a 150-350 ms freeze while the intro's
+  // loading screen was up.
+  const warming = new AbortController();
+  (async () => {
+    await renderer.compileAsync(scene, camera);
+    if (warming.signal.aborted) return;
+    const textures = new Set(collectSceneTextures(scene));
+    for (const texture of [home.texture, incoming.texture, plateInk, endpaper, incoming.washi]) textures.add(texture);
+    streaming = streamTextures(renderer, [...textures], { signal: warming.signal });
+    await streaming;
+  })().then(() => {
+    if (warming.signal.aborted) return;
+    warm = true;
+    needsRender = true;
+    requestPaint();
+  }, (error) => {
+    if (warming.signal.aborted || error?.name === "AbortError") return;
+    // Upload whatever the streamer had not reached in one go instead.
+    try {
+      streaming?.flush();
+    } catch {
+      // a broken texture shows up (and is reported) on first draw
+    }
+    warm = true;
+    needsRender = true;
+    requestPaint();
+  });
   requestPaint();
 
   function updatePlate(next) {
@@ -467,10 +512,12 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     requestPaint();
   }
   function dispose() {
+    warming.abort();
     cancelAnimationFrame(fade);
     governor.dispose();
     sizes.disconnect();
     observer.disconnect();
+    parking?.dispose();
     observeScroll(false);
     cancelAnimationFrame(frame);
     window.removeEventListener("resize", measure);
