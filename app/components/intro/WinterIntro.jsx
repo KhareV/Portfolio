@@ -10,7 +10,9 @@
 // It works in reverse too: after the hand-off the scene stays parked (hidden,
 // not drawing) behind the page, and scrolling up from the very top of the
 // home page walks back out through the tunnel, the page shrinking into its
-// opening, all the way to the snow field.
+// opening, all the way to the snow field. That stays possible until the
+// visitor goes well down the page; from then on the intro is gone for the
+// visit and everything it held is freed.
 //
 // This component is the DOM half: the overlay (server-rendered so it covers
 // the first paint, with WinterCurtain as its loading screen), input, the
@@ -58,10 +60,10 @@ const WHEEL_GESTURE_GAP_MS = 200;
 const REENTRY_WHEEL_PX = 40;
 const REENTRY_TOUCH_PX = 48;
 const REENTRY_KEYS = { ArrowUp: -2, PageUp: -8 };
-// The parked scene holds a few hundred MB of textures on the GPU: free it once
-// the visitor is well down the page, rebuild it (hidden) on the way back up.
+// The parked scene holds over a GB of GPU memory (textures, drawing buffers).
+// Once the visitor is this far down the page the walk back is over for the
+// visit: the intro unmounts and frees all of it, and is never rebuilt.
 const RELEASE_BELOW_VIEWPORTS = 2.5;
-const REBUILD_WITHIN_VIEWPORTS = 1.5;
 
 // normalize-wheel's line and page heights (as used by the demo).
 const LINE_HEIGHT = 40;
@@ -358,8 +360,6 @@ export default function WinterIntro({
   // idle (server / before enabled) -> loading -> ready <-> docked; -> done
   // when suppressed or broken
   const [phase, setPhase] = useState("idle");
-  // While docked: whether the scene is kept (or being rebuilt) and drawn once.
-  const [sceneMounted, setSceneMounted] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
   const [loadPercent, setLoadPercent] = useState(0);
   const [driver] = useState(createDriver);
@@ -477,16 +477,13 @@ export default function WinterIntro({
     setPhase("ready");
   }, [phase, sceneReady, homeSettled, settleWaitOver]);
 
-  // Docked: release the scene far down the page, rebuild it near the top.
+  // Docked: far enough down the page, the intro is finished for this visit.
   useEffect(() => {
     if (phase !== "docked") return undefined;
     const onScroll = () => {
-      const viewport = window.innerHeight;
-      if (window.scrollY > viewport * RELEASE_BELOW_VIEWPORTS) {
-        setSceneMounted(false);
-        setSceneReady(false);
-      } else if (window.scrollY < viewport * REBUILD_WITHIN_VIEWPORTS) {
-        setSceneMounted(true);
+      if (window.scrollY > window.innerHeight * RELEASE_BELOW_VIEWPORTS) {
+        phaseRef.current = "done";
+        setPhase("done");
       }
     };
     onScroll();
@@ -684,7 +681,7 @@ export default function WinterIntro({
       aria-hidden={phase === "docked" ? true : undefined}
       style={{ "--winter-curtain-fade": `${CURTAIN_FADE_MS}ms` }}
     >
-      {(active || (phase === "docked" && sceneMounted)) && (
+      {(active || phase === "docked") && (
         <div ref={sceneRef} className="winter-intro__scene">
           <SceneBoundary
             name="winter-intro"
