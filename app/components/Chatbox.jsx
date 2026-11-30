@@ -22,9 +22,9 @@ const starterQuestions = [
   ["Contact", "How can I contact you?"],
 ];
 
-const AUTO_QUESTION = "Tell me about yourself.";
+const AUTO_QUESTION = "who are you?";
 const AUTO_ANSWER =
-  "Hi, I’m Vedant Khare. I study computer science at VIT Chennai. I’ve built 40+ projects, won multiple hackathons, and work across full-stack development, blockchain, and AI.";
+  "hey, i'm vedant. cs at VIT Chennai, 40+ projects, a few hackathon wins, and i mostly build full-stack things with a bit of ai and blockchain mixed in. ask me anything.";
 
 const CHAT_REQUEST_TIMEOUT_MS = 20000;
 const CONNECTION_ERROR_ANSWER =

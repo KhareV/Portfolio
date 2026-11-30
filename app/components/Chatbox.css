@@ -76,6 +76,37 @@
 .ask-spec dt { font: italic .9rem/1.45 Georgia, serif; color: #6d4f24; }
 .ask-spec dd { margin: 0; }
 .ask-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+/* The voice's party tricks ({{red:…}}, {{loud:…}}), in the desk's own inks. */
+.ask-fx-red { color: #b3372b; }
+.ask-fx-green { color: #2f7a4c; }
+.ask-fx-blue { color: #2a5d8f; }
+.ask-fx-purple { color: #6a4a9c; }
+.ask-fx-orange { color: #c0611c; }
+.ask-fx-pink { color: #b8436f; }
+.ask-fx-teal { color: #1d7a7c; }
+.ask-fx-gold { color: #9a7631; }
+.ask-fx-indigo { color: #1f3d5c; }
+.ask-fx-big { font-size: 1.45em; line-height: 1.15; }
+.ask-fx-loud { display: inline-block; font: 800 2.05em/1.02 Georgia, serif; letter-spacing: -.035em; text-transform: uppercase; }
+.ask-fx-small { font-size: .8em; color: #6b685b; }
+.ask-fx-bold { font-weight: 800; }
+.ask-fx-italic { font-style: italic; }
+.ask-fx-foil {
+  font-weight: 700; color: #9a7631;
+  background: linear-gradient(100deg, #8a672c, #d6b46f 38%, #f6e2a9 50%, #cfa95f 62%, #8a672c);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.ask-fx-stamp {
+  display: inline-block; padding: 1px 8px; border: 2px solid currentColor; border-radius: 3px;
+  transform: rotate(-3deg); font: 700 .78em/1.5 system-ui, sans-serif; letter-spacing: .08em;
+  text-transform: uppercase; color: #a8392c;
+}
+.ask-fx-mono { padding: 1px 6px; border-radius: 3px; font: .85em/1.5 Menlo, monospace; color: #cfe6c4; background: #13283a; }
+.ask-fx-spaced { letter-spacing: .32em; }
+.ask-fx-underline { text-decoration: underline wavy #c9ad74; text-underline-offset: 4px; }
+.ask-fx-highlight { padding: 0 2px; background: linear-gradient(transparent 55%, #f1d991 55%); }
+.ask-fx-tilt { display: inline-block; transform: rotate(-4deg); }
+.ask-fx-strike { text-decoration: line-through 2px #b3372b; }
 .ask-tag {
   padding: 3px 8px; border: 1px solid #c9b893; border-radius: 2px;
   font: 500 .74rem/1.2 system-ui, sans-serif; color: #1f3d4e;
