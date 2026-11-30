@@ -1,4 +1,4 @@
-// Single day-phase policy shared by Hero, TimeBands and Footer
+// Single day-phase policy shared by Hero and Footer
 // (unchanged semantics: Asia/Kolkata, 05–12 morning, 12–17 afternoon,
 // 17–21 evening, otherwise night).
 export const APP_TIMEZONE = "Asia/Kolkata";

@@ -1,231 +1,94 @@
 "use client";
 
-import NextImage from "next/image";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { FaGithub, FaTwitter, FaInstagram } from "react-icons/fa";
-import { cn, transitions } from "../styles/spacing.jsx";
-import { getDayPhase, getLocalHour } from "../lib/dayPhase";
+import Image from "next/image";
+import { memo, useEffect, useRef, useState } from "react";
+import { ArrowUp, ArrowUpRight } from "lucide-react";
+import { getCurrentDayPhase } from "../lib/dayPhase";
+import morning from "../../public/newimages/morningfoot.png";
+import afternoon from "../../public/newimages/afternoonfoot.png";
+import evening from "../../public/newimages/nightfoot.png";
+import night from "../../public/newimages/footer-4.png";
+import "./Footer.css";
 
-const FOOTER_IMAGES = {
-  morning: "/newimages/morningfoot.png",
-  afternoon: "/newimages/afternoonfoot.png",
-  evening: "/newimages/nightfoot.png",
-  night: "/newimages/footer-4.png",
-};
-const EASING_POWER = 3.2;
-const PROGRESS_EPSILON = 0.002;
-const MAX_PARALLAX_OFFSET = 40;
-const REVEAL_RANGE_MULTIPLIER = 1.1;
-const FOOTER_ASPECT_WIDTH = 512;
-const FOOTER_ASPECT_HEIGHT = 341;
-const FOOTER_ASPECT_RATIO = FOOTER_ASPECT_WIDTH / FOOTER_ASPECT_HEIGHT;
-const FOOTER_ASPECT_RATIO_INVERSE = FOOTER_ASPECT_HEIGHT / FOOTER_ASPECT_WIDTH;
+const LANDSCAPES = { morning, afternoon, evening, night };
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-
-const Footer = () => {
+function Footer() {
   const footerRef = useRef(null);
-  const [progress, setProgress] = useState(0);
-  const [dayPhase, setDayPhase] = useState(() => getDayPhase(getLocalHour()));
+  const [phase, setPhase] = useState(getCurrentDayPhase);
 
   useEffect(() => {
-    let timerId;
-
-    const syncPhase = () => {
-      const hour = getLocalHour();
-      const nextPhase = getDayPhase(hour);
-
-      setDayPhase((prev) => (prev === nextPhase ? prev : nextPhase));
-
-      const msUntilNextMinute = 60000 - (Date.now() % 60000) + 20;
-      timerId = window.setTimeout(syncPhase, msUntilNextMinute);
-    };
-
+    let timer;
+    function syncPhase() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      setPhase(getCurrentDayPhase());
+      timer = window.setTimeout(syncPhase, 60000 - Date.now() % 60000);
+    }
     syncPhase();
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        setDayPhase(getDayPhase(getLocalHour()));
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibility);
-
+    document.addEventListener("visibilitychange", syncPhase);
     return () => {
-      window.clearTimeout(timerId);
-      document.removeEventListener("visibilitychange", handleVisibility);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", syncPhase);
     };
   }, []);
 
   useEffect(() => {
-    let ticking = false;
-    let rafId = null;
-
-    const update = () => {
-      const footerElement = footerRef.current;
-      if (!footerElement) {
-        ticking = false;
-        return;
-      }
-
-      const viewportHeight = window.innerHeight || 1;
-      const scrollTop =
-        window.scrollY || document.documentElement.scrollTop || 0;
-      const documentHeight = document.documentElement.scrollHeight;
-      const remainingToBottom = Math.max(
-        0,
-        documentHeight - viewportHeight - scrollTop,
-      );
-      const revealRange = viewportHeight * REVEAL_RANGE_MULTIPLIER;
-
-      const rawProgress = 1 - remainingToBottom / revealRange;
-      const clampedProgress = clamp(rawProgress, 0, 1);
-      const easedProgress = 1 - Math.pow(1 - clampedProgress, EASING_POWER);
-
-      setProgress((currentProgress) =>
-        Math.abs(currentProgress - easedProgress) > PROGRESS_EPSILON
-          ? easedProgress
-          : currentProgress,
-      );
-      ticking = false;
-    };
-
-    // While the page still covers the footer by more than a full viewport it
-    // is not painted (visibility hidden), not focusable (inert) and so not an
-    // LCP candidate. Updated synchronously in the scroll handler, with a one
-    // viewport margin, so it is always visible before any of it can show.
-    const syncCoveredState = () => {
-      const footerElement = footerRef.current;
-      if (!footerElement) return;
-      const viewportHeight = window.innerHeight || 1;
-      const scrollTop =
-        window.scrollY || document.documentElement.scrollTop || 0;
-      const remainingToBottom =
-        document.documentElement.scrollHeight - viewportHeight - scrollTop;
-      const covered =
-        remainingToBottom >
-        viewportHeight * REVEAL_RANGE_MULTIPLIER + viewportHeight;
-      const visibility = covered ? "hidden" : "";
-      if (footerElement.style.visibility !== visibility) {
-        footerElement.style.visibility = visibility;
-        footerElement.inert = covered;
-      }
-    };
-
-    const requestUpdate = () => {
-      syncCoveredState();
-      if (!ticking) {
-        rafId = window.requestAnimationFrame(update);
-        ticking = true;
-      }
-    };
-
-    syncCoveredState();
-    update();
-
-    window.addEventListener("scroll", requestUpdate, { passive: true });
-    window.addEventListener("resize", requestUpdate);
-    // Sections above the footer mount in later stages: the page grows without
-    // any scroll/resize event, which used to leave a now-covered footer
-    // visible and keyboard-focusable until the first scroll.
-    const pageResizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(requestUpdate);
-    pageResizeObserver?.observe(document.body);
-
+    const footer = footerRef.current;
+    let top;
+    function syncVisibility() {
+      // Uncover one screen ahead so images can paint before a fast arrival and
+      // keyboard navigation can reach the links from the preceding section.
+      const covered = window.scrollY + 2 * window.innerHeight < top;
+      if (footer.inert === covered) return;
+      footer.inert = covered;
+    }
+    function measure() {
+      top = footer.getBoundingClientRect().top + window.scrollY;
+      syncVisibility();
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    observer.observe(footer);
+    window.addEventListener("scroll", syncVisibility, { passive: true });
+    window.addEventListener("resize", measure);
     return () => {
-      window.removeEventListener("scroll", requestUpdate);
-      window.removeEventListener("resize", requestUpdate);
-      pageResizeObserver?.disconnect();
-
-      if (rafId != null) {
-        window.cancelAnimationFrame(rafId);
-      }
+      observer.disconnect();
+      window.removeEventListener("scroll", syncVisibility);
+      window.removeEventListener("resize", measure);
     };
   }, []);
-
-  const parallaxY = (1 - progress) * MAX_PARALLAX_OFFSET;
-  const overlayOpacity = clamp(0.6 - progress * 0.5, 0.08, 0.6);
-  const footerImage = useMemo(
-    () => FOOTER_IMAGES[dayPhase] ?? FOOTER_IMAGES.afternoon,
-    [dayPhase],
-  );
 
   return (
-    <footer
-      ref={footerRef}
-      id="footer"
-      className="fixed bottom-0 left-0 h-screen w-full overflow-hidden z-0"
-    >
-      <div
-        className="absolute left-1/2 top-1/2 will-change-transform"
-        style={{
-          width: `max(100vw, calc(100vh * ${FOOTER_ASPECT_RATIO}))`,
-          height: `max(100vh, calc(100vw * ${FOOTER_ASPECT_RATIO_INVERSE}))`,
-          aspectRatio: `${FOOTER_ASPECT_WIDTH} / ${FOOTER_ASPECT_HEIGHT}`,
-          transform: `translate(-50%, calc(-50% + ${parallaxY}px)) scale(1.05)`,
-        }}
-      >
-        <NextImage
-          src={footerImage}
+    <footer ref={footerRef} id="footer" className="portfolio-footer">
+      <div className="footer-landscape" aria-hidden="true">
+        <Image
+          src={LANDSCAPES[phase]}
           alt=""
           fill
-          loading="lazy"
-          quality={75}
-          fetchPriority="low"
-          sizes="100vw"
-          className="object-cover object-bottom"
+          sizes="(max-aspect-ratio: 8/5) 160vh, 100vw"
+          placeholder="blur"
         />
       </div>
-
-      <div
-        className="absolute inset-0 bg-black pointer-events-none"
-        style={{
-          opacity: overlayOpacity,
-          transition: "opacity 0.15s linear",
-        }}
-      />
-
-      <div className="absolute bottom-0 w-full flex flex-col md:flex-row items-center justify-between px-6 md:px-12 pb-8 text-white gap-4">
-        <div className="flex gap-4 mb-2 md:mb-0">
-          <a
-            href="https://github.com/KhareV"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn("hover:scale-110", transitions.default)}
-            aria-label="Visit GitHub profile"
-          >
-            <FaGithub className="h-6 w-6" />
-          </a>
-
-          <a
-            href="https://twitter.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn("hover:scale-110", transitions.default)}
-            aria-label="Visit Twitter profile"
-          >
-            <FaTwitter className="h-6 w-6" />
-          </a>
-
-          <a
-            href="https://instagram.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn("hover:scale-110", transitions.default)}
-            aria-label="Visit Instagram profile"
-          >
-            <FaInstagram className="h-6 w-6" />
+      <div className="footer-mist" aria-hidden="true" />
+      <div className="footer-inner">
+        <div className="footer-signature">
+          <h2>Vedant <em>Khare</em></h2>
+          <a className="footer-contact" href="mailto:kharevedant05@gmail.com">
+            Send me a note <ArrowUpRight aria-hidden="true" />
           </a>
         </div>
-
-        <p className="text-sm text-gray-300 text-center md:text-left">
-          © 2024 Vedant Khare. All rights reserved.
-        </p>
+        <div className="footer-baseline">
+          <small>© 2024 Vedant Khare. All rights reserved.</small>
+          <a href="https://github.com/KhareV" target="_blank" rel="noopener noreferrer"
+            aria-label="Visit GitHub profile">
+            GitHub <ArrowUpRight aria-hidden="true" />
+          </a>
+          <a className="footer-top" href="#top">Back to top <ArrowUp aria-hidden="true" /></a>
+        </div>
       </div>
     </footer>
   );
-};
+}
 
 export default memo(Footer);
