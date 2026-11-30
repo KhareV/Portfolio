@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import useHashNavigation from "../hooks/useHashNavigation";
 import WinterIntro from "./intro/WinterIntro";
 import SceneBoundary from "./SceneBoundary";
@@ -17,10 +17,6 @@ import useDeviceDetection from "../hooks/useDeviceDetection";
 import usePreloadResources from "../hooks/usePreloadResources";
 import useRuntimePerformanceMode from "../hooks/useRuntimePerformanceMode";
 import useIsClient from "../hooks/useIsClient";
-
-const loadPointer = () => import("./Pointer");
-
-const Pointer = lazy(loadPointer);
 
 const loadAbout = () => import("../sections/About");
 const loadContact = () => import("../sections/Contact");
@@ -45,7 +41,6 @@ const Sound = lazy(loadSound);
 // Section code, fetched as soon as the intro's loading screen is up so the
 // sections can mount underneath it without a network wait.
 const SECTION_LOADERS = [
-  loadPointer,
   loadTicketPass,
   loadAbout,
   loadGithub,
@@ -173,7 +168,6 @@ const AppContent = () => {
   useHashNavigation({ lenisRef, onTargetMissing: requestAllStages });
 
   const isFullyLoaded = isReadySignalled || readinessTimedOut;
-  const shouldRenderPointer = !disableHeavyVisuals;
   const shouldRenderSound = !disableHeavyVisuals;
   const shouldRenderCocoon = !isMobile && !disableHeavyVisuals;
   const shouldRenderIntro = !disableHeavyVisuals;
@@ -190,10 +184,16 @@ const AppContent = () => {
 
     let cancelled = false;
     let taskId = null;
+    // Transitions: React renders each stage in small slices, so mounting the
+    // sections never blocks the page for long.
+    const stage = (value) => () =>
+      startTransition(() => {
+        setRenderStage((current) => Math.max(current, value));
+      });
     const steps = [
-      () => setRenderStage((current) => Math.max(current, 1)),
-      () => setRenderStage((current) => Math.max(current, 2)),
-      () => setRenderStage((current) => Math.max(current, 3)),
+      stage(1),
+      stage(2),
+      stage(3),
       // one more quiet slot: the lazily loaded sections have mounted
       () => setHomeSettled(true),
     ];
@@ -493,11 +493,6 @@ const AppContent = () => {
 
       <main id="top" className="relative z-10 overflow-x-clip">
         <div className="bg-[#FEFFFC]">
-          {shouldRenderPointer && (
-            <Guarded>
-              <Pointer />
-            </Guarded>
-          )}
           <CriticalSections />
 
           {shouldRenderStageOne && (
