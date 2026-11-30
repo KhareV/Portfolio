@@ -21,6 +21,12 @@ import * as THREE from "three";
 
 const TILE = 512;
 const FRAME_BUDGET_MS = 4;
+// Pixels handed to the GPU per frame. The calls return quickly, but the GPU
+// still has to copy each tile: queue too many and the page stalls ~25 ms
+// every few dozen tiles waiting for it (and the loading screen's own drawing
+// waits behind them). Each frame's batch is also fenced: the next one starts
+// only once the GPU has finished the last.
+const FRAME_BYTES = 6 * 1024 * 1024;
 // Tiles cropped ahead of the uploader (each holds 1 MB until it is uploaded).
 const PREFETCH = 8;
 
@@ -66,6 +72,9 @@ const croppableSource = async (texture, image) => {
     return { bitmap: image, owned: false };
   }
   try {
+    // Decode off the main thread first: converting an undecoded <img> makes
+    // Safari decode it synchronously (~70-110 ms for a 4K texture).
+    if (typeof image.decode === "function") await image.decode().catch(() => {});
     const bitmap = await createImageBitmap(image, {
       imageOrientation: texture.flipY ? "flipY" : "none",
       premultiplyAlpha: texture.premultiplyAlpha ? "premultiply" : "none",
@@ -86,11 +95,16 @@ const CROP_OPTIONS = {
 /**
  * Streams `textures` to the GPU through `renderer`. Resolves when every
  * texture is resident. Textures three.js has already uploaded are skipped.
+ *
+ * A texture counts as uploaded for three.js once its first tile is in, so
+ * nothing may draw with these textures until this resolves; if something
+ * must draw sooner, call the returned promise's `flush()` first: it uploads
+ * what is left at once.
  */
 export function streamTextures(
   renderer,
   textures,
-  { budgetMs = FRAME_BUDGET_MS, signal, onProgress } = {},
+  { budgetMs = FRAME_BUDGET_MS, frameBytes = FRAME_BYTES, signal, onProgress } = {},
 ) {
   const gl = renderer.getContext();
   const { state, properties } = renderer;
@@ -110,11 +124,6 @@ export function streamTextures(
       continue;
     }
 
-    // Allocation only: storage, sampling parameters, version bookkeeping.
-    source.dataReady = false;
-    renderer.initTexture(texture);
-    source.dataReady = true;
-
     const tiles = [];
     faces.forEach((image, face) => {
       for (let y = 0; y < image.height; y += TILE) {
@@ -130,14 +139,37 @@ export function streamTextures(
         }
       }
     });
-    jobs.push({ texture, faces, tiles, uploaded: 0 });
+    jobs.push({ texture, faces, tiles, uploaded: 0, allocated: false });
   }
+
+  // Storage for a texture is allocated just before its first tile, not all
+  // up front: Safari clears every new texture on the GPU, and allocating the
+  // intro's dozen textures (4K ones with all their mip levels) at once kept
+  // the first upload waiting ~250 ms.
+  const allocate = (job) => {
+    if (job.allocated) return;
+    job.allocated = true;
+    // Its image was replaced since streaming began (e.g. a new hero plate):
+    // leave it to three.js, which uploads the current image on first use.
+    const now = job.texture.isCubeTexture ? job.texture.image : [job.texture.image];
+    if (now.length !== job.faces.length || now.some((image, i) => image !== job.faces[i])) {
+      job.skipped = true;
+      return;
+    }
+    // Allocation only: storage, sampling parameters, version bookkeeping.
+    const { source } = job.texture;
+    source.dataReady = false;
+    renderer.initTexture(job.texture);
+    source.dataReady = true;
+  };
 
   const total = jobs.reduce((sum, job) => sum + job.tiles.length, 0);
   let uploaded = 0;
   if (!jobs.length) {
     onProgress?.(1);
-    return Promise.resolve();
+    const done = Promise.resolve();
+    done.flush = () => {};
+    return done;
   }
 
   const bind = (texture) => {
@@ -264,7 +296,8 @@ export function streamTextures(
     owned.clear();
   };
 
-  return new Promise((resolve, reject) => {
+  let finishNow = () => {};
+  const streaming = new Promise((resolve, reject) => {
     produce().catch(() => {
       // Cropping broke down mid-way: the uploader falls back per tile below.
       stopped = true;
@@ -273,7 +306,10 @@ export function streamTextures(
     let fallbackJob = 0;
     const consume = (item) => {
       const { job, tile, bitmap } = item;
-      if (bitmap) {
+      allocate(job);
+      if (job.skipped) {
+        bitmap?.close();
+      } else if (bitmap) {
         uploadBitmap(job.texture, tile, bitmap);
         bitmap.close();
       } else {
@@ -281,18 +317,65 @@ export function streamTextures(
       }
       job.uploaded += 1;
       uploaded += 1;
-      if (job.uploaded >= job.tiles.length) finish(job);
+      if (job.uploaded >= job.tiles.length && !job.skipped) finish(job);
+    };
+
+    finishNow = () => {
+      if (uploaded >= total || signal?.aborted) return;
+      try {
+        while (ready.length) consume(ready.shift());
+        stopped = true;
+        for (const job of jobs) {
+          while (job.uploaded < job.tiles.length) {
+            consume({ job, tile: job.tiles[job.uploaded], bitmap: null });
+          }
+        }
+      } finally {
+        state.unbindTexture();
+      }
+      onProgress?.(1);
+      releaseFence();
+      stop();
+      resolve();
+    };
+
+    // WebGL2 fence around each frame's batch (absent in WebGL1: no pacing).
+    let fence = null;
+    const gpuBusy = () => {
+      if (!fence) return false;
+      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+      gl.deleteSync(fence);
+      fence = null;
+      return false;
+    };
+    const releaseFence = () => {
+      if (fence) gl.deleteSync(fence);
+      fence = null;
     };
 
     const step = () => {
+      if (uploaded >= total) return; // flushed
       if (signal?.aborted) {
+        releaseFence();
         stop();
         reject(new DOMException("aborted", "AbortError"));
         return;
       }
+      if (gpuBusy()) {
+        requestAnimationFrame(step);
+        return;
+      }
       const started = performance.now();
+      const before = uploaded;
+      let bytes = 0;
       try {
-        while (uploaded < total && performance.now() - started < budgetMs) {
+        while (
+          uploaded < total &&
+          bytes < frameBytes &&
+          performance.now() - started < budgetMs
+        ) {
+          const next = ready[0]?.tile ?? jobs[fallbackJob]?.tiles[jobs[fallbackJob].uploaded];
+          bytes += next ? next.w * next.h * 4 : 0;
           if (ready.length) {
             consume(ready.shift());
             if (ready.length < PREFETCH) {
@@ -314,19 +397,27 @@ export function streamTextures(
           consume({ job, tile: job.tiles[job.uploaded], bitmap: null });
         }
       } catch (error) {
+        releaseFence();
         stop();
         reject(error);
         return;
       } finally {
         state.unbindTexture();
       }
+      if (uploaded > before && typeof gl.fenceSync === "function") {
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+      }
       onProgress?.(uploaded / total);
       if (uploaded < total) requestAnimationFrame(step);
       else {
+        releaseFence();
         stop();
         resolve();
       }
     };
     requestAnimationFrame(step);
   });
+  streaming.flush = () => finishNow();
+  return streaming;
 }

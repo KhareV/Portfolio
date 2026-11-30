@@ -9,7 +9,7 @@ export default function RepositoryIndex({data,art,selected,calendar,ledger}) {
   const {repos,langData,user,totalStars,cachedAt}=data;
   const rows=4, first=Math.min(Math.max(0,Math.ceil(repos.length/rows)-1),page)*rows;
   const scale=4.5;
-  const lens=art && selected ? {
+  const lens=art?.url && selected ? {
     backgroundImage:'url('+art.url+')',backgroundSize:art.layout.width*scale+'px '+art.layout.height*scale+'px',
     backgroundPosition:'calc(50% + '+((art.layout.width/2-selected.x-selected.w/2)*scale)+'px) calc(50% + '+((art.layout.height/2-selected.y-selected.h/2)*scale)+'px)'
   }:{};
