@@ -19,6 +19,30 @@ export const ROUTE_START = 0.5; // wide shot of the snow field and the blue hous
 export const ROUTE_REVEAL = 0.785; // the tunnel's far opening (now the home page) comes into view
 export const ROUTE_TUNNEL_END = 0.819; // the restaurant (and its tunnel) is hidden past this point
 export const ROUTE_END = 0.822; // where the camera settles once the portal fills the screen
+// The arrival: the last stretch into the tunnel's opening. Scroll moves the
+// camera more finely here and it glides more softly; the home page behind the
+// opening grows to full size as it comes closer (centred on where the camera
+// is heading), a soft light blooms from the opening, and the tunnel's walls
+// dissolve into the page before the hand-off. All scroll-driven: it scrubs
+// backwards just the same.
+export const ARRIVAL = {
+  // the page can be seen from here on (the portal is drawn from 0.755)
+  pageFrom: 0.755,
+  start: 0.786,
+  scrollFactor: 0.5,
+  progressLerp: 0.07,
+  // the page: from PAGE_START_SCALE to full size
+  zoom: [0.786, 0.814],
+  pageStartScale: 0.82,
+  // the tunnel dissolving
+  fade: [0.811, 0.8188],
+  // light from the opening
+  bloom: [0.804, 0.8188],
+  bloomPeak: 0.55,
+};
+// Where the camera leaves the tunnel: the page grows around this point.
+export const ARRIVAL_FOCUS_PROGRESS = 0.8195;
+
 // While the home page is still getting ready the visitor can walk the whole
 // route but stops just short of the opening.
 export const ROUTE_HOLD = 0.78;

@@ -89,6 +89,10 @@ test("scrolling walks the route and hands over to the home page", async ({ page 
   await expect(page.locator(DOCKED)).toHaveCount(1, { timeout: 10_000 });
   await expect(page.locator(INTRO)).toBeHidden();
 
+  // The arrival leaves nothing behind: the page is at full size, untransformed.
+  expect(await page.evaluate(() => document.getElementById("top").style.transform)).toBe("");
+  expect(await page.evaluate(() => document.getElementById("top").style.willChange)).toBe("");
+
   // The page is where the portal showed it: at the top, unlocked, scrollable.
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(await page.evaluate(() => document.body.style.position)).toBe("");
@@ -100,6 +104,39 @@ test("scrolling walks the route and hands over to the home page", async ({ page 
   }
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("the arrival grows the page out of the tunnel and dissolves the walls smoothly", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(READY)).toBeVisible({ timeout: 60_000 });
+  await page.mouse.move(720, 450);
+  const samples = [];
+  for (let i = 0; i < 200 && (await page.locator(READY).count()) > 0; i += 1) {
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(60);
+    samples.push(
+      await page.evaluate(() => {
+        const scale = document.getElementById("top").style.transform.match(/scale\(([\d.]+)\)/);
+        const scene = document.querySelector(".winter-intro__scene");
+        return {
+          scale: scale ? Number(scale[1]) : 1,
+          walls: scene ? Number(scene.style.opacity || 1) : 0,
+        };
+      }),
+    );
+  }
+  // (before the opening exists the page is hidden and left untransformed)
+  const first = samples.findIndex((sample) => sample.scale < 1);
+  expect(first).toBeGreaterThan(-1);
+  const arriving = samples.slice(first);
+  expect(arriving.filter((sample) => sample.scale < 1).length).toBeGreaterThan(3);
+  // from there the page only grows, and in small steps
+  for (let i = 1; i < arriving.length; i += 1) {
+    expect(arriving[i].scale).toBeGreaterThanOrEqual(arriving[i - 1].scale - 1e-6);
+    expect(arriving[i].scale - arriving[i - 1].scale).toBeLessThan(0.08);
+  }
+  // the walls fade through intermediate opacities rather than vanishing
+  expect(samples.some((sample) => sample.walls > 0.05 && sample.walls < 0.95)).toBe(true);
 });
 
 test("the keyboard walks the route too", async ({ page }) => {
@@ -143,7 +180,8 @@ test("scrolling up from the top of the page walks back out through the tunnel", 
   await page.mouse.wheel(0, -100);
   await expect(page.locator(READY)).toBeVisible();
   expect(await page.evaluate(() => document.body.style.position)).toBe("fixed");
-  for (let i = 0; i < 12; i += 1) {
+  // (the arrival stretch takes twice the scrolling)
+  for (let i = 0; i < 30; i += 1) {
     await page.mouse.wheel(0, -100);
     await page.waitForTimeout(60);
   }
@@ -178,17 +216,18 @@ test("the parked scene is released far down the page and rebuilt near the top", 
   await expect(page.locator(`${INTRO} canvas`)).toHaveCount(1);
 });
 
-test("the session flag the section specs use suppresses the intro before it paints", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(INTRO)).toHaveCount(1);
-  await page.evaluate(() => sessionStorage.setItem("winter-intro:skipped", "1"));
-
+test("the session flag the section specs use suppresses the intro before it paints", async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: "Asia/Kolkata" });
+  await mockGithub(context);
+  await context.addInitScript(() => sessionStorage.setItem("winter-intro:skipped", "1"));
+  const page = await context.newPage();
   const requested = watchIntroAssets(page);
-  await page.reload();
+  await page.goto("/");
   await page.waitForTimeout(2500);
   await expect(page.locator(INTRO)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.dataset.intro)).toBe("skip");
   expect(requested, requested.join("\n")).toEqual([]);
+  await context.close();
 });
 
 test("a deep link goes straight to its section without loading the intro", async ({ page }) => {
