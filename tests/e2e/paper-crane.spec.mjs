@@ -16,6 +16,10 @@ test("the crane unfolds into About and folds back into Home @xbrowser", async ({
     const start = seam.getBoundingClientRect().top + scrollY - innerHeight;
     const end = document.querySelector(".pass-about-run").getBoundingClientRect().top + scrollY;
     window.scrollTo({ top: start + (end - start) * p, behavior: "instant" });
+    // Let the scroll paint, as any real scroll does, before assertions read the
+    // page. Querying in the same instant as the jump crashes Playwright's
+    // Firefox build (a native null dereference); two frames is reliably clean.
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, progress);
   const about = page.locator("#about");
   await seek(.6);
