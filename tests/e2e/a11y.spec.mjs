@@ -1,5 +1,5 @@
 // P-25/P-26/P-27(aria part): hidden UI must not take focus; menu/modal keyboard semantics.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub, IPHONE_UA, dismissConsentIfShown } from "./helpers.mjs";
 
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: IPHONE_UA };

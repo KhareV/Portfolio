@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { dismissConsentIfShown, mockGithub } from "./helpers.mjs";
 
 test("the crane unfolds into About and folds back into Home @xbrowser", async ({ page, context }) => {

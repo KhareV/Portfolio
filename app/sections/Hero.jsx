@@ -104,13 +104,16 @@ const Hero = () => {
   const [isTypingDone, setIsTypingDone] = useState(false);
   const [isNeonShown, setIsNeonShown] = useState(false);
   const { disableHeavyVisuals } = useRuntimePerformanceMode();
-  const [shouldStartTyping, setShouldStartTyping] = useState(false);
+  const [isHeadingInView, setIsHeadingInView] = useState(false);
   const [shouldMountChat, setShouldMountChat] = useState(false);
   const [isInitialBackgroundReady, setIsInitialBackgroundReady] =
     useState(false);
   const headingRef = useRef(null);
   const latestPhaseRef = useRef(dayPhase);
-  const { setHeroReady, setModelsReady } = useLoadingContext();
+  const { setHeroReady, setModelsReady, introRevealed } = useLoadingContext();
+  // The typing intro plays once the heading is in view and the home page is
+  // actually showing (not still under the winter intro).
+  const shouldStartTyping = isHeadingInView && introRevealed;
   // Day-phase plates and the IST clock depend on the visitor's clock, so they
   // are rendered only on the client (never baked into the static HTML).
   const isClient = useIsClient();
@@ -266,7 +269,7 @@ const Hero = () => {
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
-        setShouldStartTyping(true);
+        setIsHeadingInView(true);
         observer.disconnect();
       },
       {
