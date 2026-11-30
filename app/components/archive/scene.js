@@ -7,6 +7,7 @@ import {makeGlass} from "./glass";
 import {prepareFloppy,floppyFactory} from "./floppy";
 import {createDusk} from "./dusk";
 import {jumpTo} from "../../lib/scrollOwner";
+import {createBufferParking} from "../../lib/bufferParking";
 import {DRACO_DECODER_PATH} from "../../lib/assetPaths.js";
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -140,7 +141,13 @@ export async function createDesk(root,projects,initial,commit,fail){
   }
 
   let shownQ=-1,active=initial,swap=null,art=null,layout=null,frame=0,near=false,disposed=false,styled=false;
-  let observer,sizes,calendarTexture;
+  let observer,sizes,calendarTexture,parking;
+  // A frame only changes with scroll inside the desk's run, during the dusk,
+  // or when a disk, the calendar or the size changes. Everything else (the
+  // pass from About, which keeps the desk at rest while it scrolls) would
+  // redraw the same full-screen picture on every scroll event.
+  let dirty=true,paintedKey="";
+  function invalidate(){dirty=true;schedule()}
   const local=v3(), aim=v3(), screen=v3(),sheet=v3(),q4=new T.Quaternion();
   const origin=v3(),normal=v3(),target=v3(),pos=v3(),tmp=v3(),lampAt=new T.Vector2(),glowAt=new T.Vector2();
   function setCapture(i){u.capture.value=captures[i];u.projectAspect.value=captures[i].image.width/captures[i].image.height}
@@ -150,7 +157,7 @@ export async function createDesk(root,projects,initial,commit,fail){
     u.history.value=calendarTexture;
     const {width,height,anchor:c}=value.layout;
     u.anchor.value.set((c.x+c.w*.43)/width,1-(c.y+c.h*.43)/height);
-    u.sheetSize.value.set(width,height);u.cell.value.set(c.w/width,c.h/height);hardware.resize(width,height);schedule();
+    u.sheetSize.value.set(width,height);u.cell.value.set(c.w/width,c.h/height);hardware.resize(width,height);invalidate();
   }
   // Use layout coordinates here. TicketPass temporarily scales the whole destination.
   function origin2(el,ancestor){
@@ -182,9 +189,9 @@ export async function createDesk(root,projects,initial,commit,fail){
       bays:bays.map(b=>({...origin2(b,landing),w:b.offsetWidth,h:b.offsetHeight})),
       parts:Array.from(workCopy.children),
       stageEnd:root.offsetHeight-h,small:w<=760};
-    camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);schedule();
+    camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);invalidate();
   }
-  function settle(i){active=i;swap=null;setCapture(i);commit(i)}
+  function settle(i){active=i;swap=null;setCapture(i);commit(i);dirty=true}
   let dusking=false;
   function select(i){
     if(disposed||dusking)return;
@@ -220,6 +227,7 @@ export async function createDesk(root,projects,initial,commit,fail){
   }
   function paint(now){
     frame=0;if(!art || !layout || !near || document.hidden)return;
+    const swapping=!!swap;
     const time=now/1000;
     const L=layout,{w,h,plateW,plateH}=L,rootRect=root.getBoundingClientRect(),rootTop=rootRect.top;
     const scrolled=-rootTop;
@@ -333,8 +341,13 @@ export async function createDesk(root,projects,initial,commit,fail){
     hostCanvas(q>=.44 && q<1);
     if(q>0 && q<1)contactVars(S);else contactVars(null);
     veil(q>0 && q<.8);
-    renderer.render(scene,camera);
-    if(overlay)dusk.renderOverlay();
+    const frameKey=q===0 && !swapping?stageY+'|'+w+'x'+h:'';
+    if(dirty || !frameKey || frameKey!==paintedKey){
+      parking?.restore();
+      renderer.render(scene,camera);
+      if(overlay)dusk.renderOverlay();
+      paintedKey=frameKey;dirty=false;
+    }
     root.setAttribute("data-painted","");
     if(swap || (q>.14 && q<.99))schedule();
   }
@@ -397,13 +410,14 @@ export async function createDesk(root,projects,initial,commit,fail){
     measure();
     if(keep){const delta=landing.getBoundingClientRect().top-landingTop;if(Math.abs(delta)>1)jumpTo(scrollY+delta)}
     sizes=new ResizeObserver(measure);[stage,reading,wrap,composition,monitor,travel].forEach(el=>sizes.observe(el));
-    observer=new IntersectionObserver(([e])=>{near=e.isIntersecting;if(!near){if(swap)settle(swap.to);park()}schedule()},{rootMargin:"120px"});
+    observer=new IntersectionObserver(([e])=>{near=e.isIntersecting;dirty=true;if(!near){if(swap)settle(swap.to);park()}schedule()},{rootMargin:"120px"});
+    parking=createBufferParking(renderer.domElement,root,{onRestore:invalidate});
     observer.observe(root);
     renderer.domElement.addEventListener('webglcontextlost',lost);
     window.addEventListener('scroll',schedule,{passive:true});document.addEventListener('visibilitychange',schedule);
   }
   function dispose(){
-    disposed=true;cancelAnimationFrame(frame);observer?.disconnect();sizes?.disconnect();
+    disposed=true;cancelAnimationFrame(frame);observer?.disconnect();sizes?.disconnect();parking?.dispose();
     if(swap)settle(swap.to);
     park();unstyle();host.remove();
     window.removeEventListener('scroll',schedule);document.removeEventListener('visibilitychange',schedule);
