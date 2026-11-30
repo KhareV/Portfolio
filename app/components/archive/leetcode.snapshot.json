@@ -1,0 +1,38 @@
+{
+  "asOf": "2026-11-30",
+  "username": "kharevedant05",
+  "solved": {
+    "all": 611,
+    "easy": 223,
+    "medium": 334,
+    "hard": 54
+  },
+  "totals": {
+    "easy": 979,
+    "medium": 2154,
+    "hard": 995
+  },
+  "ranking": 142520,
+  "topics": [
+    {
+      "name": "Array",
+      "solved": 287
+    },
+    {
+      "name": "String",
+      "solved": 151
+    },
+    {
+      "name": "Hash Table",
+      "solved": 118
+    },
+    {
+      "name": "Depth-First Search",
+      "solved": 88
+    },
+    {
+      "name": "Dynamic Programming",
+      "solved": 86
+    }
+  ]
+}
