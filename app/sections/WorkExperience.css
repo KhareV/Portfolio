@@ -1,0 +1,148 @@
+/* Experience: a quiet career ledger beside the avatar. The archive's greens,
+   Georgia for names, an arched niche that holds the avatar while the list
+   scrolls past, and hover that only shifts colour and a hairline. */
+#work {
+  --we-ink: #1c2a22;
+  --we-moss: #3a5a43;
+  --we-muted: #5d6a5f;
+  --we-hair: #d9dccd;
+  --we-wash: #eef2e5;
+  --we-brass: #b08b4a;
+  padding-top: clamp(56px, 5vw, 80px);
+  color: var(--we-ink);
+}
+.work-head { max-width: 40rem; margin-bottom: clamp(26px, 3.6vw, 46px); }
+.work-head h2 {
+  font: normal clamp(52px, 6.4vw, 96px)/.95 Georgia, "Times New Roman", serif;
+  letter-spacing: -.06em;
+  color: var(--we-ink);
+}
+.work-head p {
+  margin-top: 12px;
+  font: italic 400 clamp(17px, 1.45vw, 21px)/1.45 Georgia, serif;
+  color: var(--we-muted);
+}
+
+.work-container {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(20px, 4vw, 64px);
+  align-items: start;
+}
+.work-container--solo { grid-template-columns: minmax(0, 1fr); }
+
+/* The avatar stands in a niche and stays put while the ledger scrolls. */
+.work-canvas {
+  position: sticky;
+  top: 92px;
+  height: min(76vh, 660px);
+  isolation: isolate;
+}
+.work-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 5% 9% 1%;
+  z-index: -1;
+  border-radius: 999px 999px 20px 20px;
+  background:
+    radial-gradient(90% 46% at 50% 100%, #e3e8d4 0%, #0000 70%),
+    linear-gradient(180deg, #f5f6ef 0%, #eef0e5 100%);
+  box-shadow: inset 0 0 0 1px #e0e3d4, inset 0 18px 40px -26px #8a957f66;
+}
+.work-canvas::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 3.4%;
+  height: 26px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #1c2a2238, #0000);
+}
+
+.work-content { position: relative; }
+.work-ledger { display: grid; gap: 4px; }
+
+.work-content_container {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: clamp(16px, 2vw, 26px);
+  padding: 18px clamp(12px, 1.6vw, 22px) 6px;
+  border-radius: 16px;
+  cursor: pointer;
+  background-color: #eef2e500;
+  transition: background-color .28s ease;
+}
+.work-content_container:hover,
+.work-content_container:focus-visible { background-color: var(--we-wash); }
+.work-content_container:focus-visible { outline: 2px solid #8fa47f; outline-offset: 2px; }
+
+.work-rail { display: flex; flex-direction: column; align-items: center; }
+.work-content_logo {
+  width: 54px;
+  height: 54px;
+  padding: 9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--we-hair), 0 6px 14px -8px #3f562a55;
+  transition: transform .3s cubic-bezier(.2, .7, .2, 1), box-shadow .3s ease;
+}
+.work-content_logo img { border-radius: 50%; }
+.work-content_container:hover .work-content_logo,
+.work-content_container:focus-visible .work-content_logo {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 1px var(--we-brass), 0 10px 18px -10px #3f562a77;
+}
+.work-content_bar {
+  flex: 1;
+  width: 1px;
+  min-height: 28px;
+  margin-top: 12px;
+  background: var(--we-hair);
+  transition: background-color .3s ease;
+}
+.work-content_container:last-child .work-content_bar { visibility: hidden; }
+.work-content_container:hover .work-content_bar,
+.work-content_container:focus-visible .work-content_bar { background: var(--we-moss); }
+
+.work-entry { padding: 4px 0 22px; }
+.work-entry_name { font: normal clamp(20px, 1.7vw, 25px)/1.2 Georgia, serif; letter-spacing: -.02em; }
+.work-entry_role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-top: 4px;
+  font: italic 16px/1.4 Georgia, serif;
+  color: var(--we-moss);
+}
+.work-entry_role span {
+  font: normal 400 12.5px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  color: var(--we-muted);
+}
+.work-entry_note {
+  max-width: 60ch;
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--we-muted);
+  transition: color .28s ease;
+}
+.work-content_container:hover .work-entry_note,
+.work-content_container:focus-visible .work-entry_note { color: var(--we-ink); }
+
+@media (max-width: 1023px) {
+  .work-container { grid-template-columns: minmax(0, 1fr); }
+  .work-canvas { position: relative; top: 0; height: min(58vh, 440px); }
+}
+@media (max-width: 640px) {
+  .work-content_logo { width: 46px; height: 46px; padding: 7px; }
+  .work-content_container { padding-inline: 6px; }
+  .work-entry_note { font-size: 14.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-content_logo, .work-content_container, .work-content_bar, .work-entry_note { transition: none; }
+}

@@ -8,11 +8,14 @@ import { selectedProjects as projects } from "../constants";
 import ProjectDesk from "../components/archive/ProjectDesk";
 import snapshot from "../components/archive/calendar.snapshot.json";
 import repoSnapshot from "../components/archive/repos.snapshot.json";
+import ledgerSnapshot from "../components/archive/leetcode.snapshot.json";
+import { isLedger } from "../lib/leetcodeStats";
 import "../components/archive/desk.css";
 
 export default function Github(){
   const root=useRef(null), controller=useRef(null), artwork=useRef(null);
   const [calendar,setCalendar]=useState(snapshot),[art,setArt]=useState(null);
+  const [ledger,setLedger]=useState(ledgerSnapshot);
   const [selected,setSelected]=useState(null),[active,setActive]=useState(0);
   const activeRef=useRef(0), motion=useRef(false);
   const data=useGithubData(repoSnapshot);
@@ -35,6 +38,10 @@ export default function Github(){
         setCalendar(next);
         try { localStorage.setItem(key,JSON.stringify(next)) }catch { /* Private browsing. */ }
       }
+    }).catch(()=>{});
+    // LeetCode is read on the server (it refuses browsers) and cached there.
+    fetch("/api/leetcode",{signal:abort.signal}).then(r=>r.ok?r.json():null).then(next=>{
+      if(isLedger(next) && next.asOf>=ledgerSnapshot.asOf)setLedger(next);
     }).catch(()=>{});
     return ()=>abort.abort();
   },[]);
@@ -80,7 +87,7 @@ export default function Github(){
         <div className="profile-totals">{metrics.map(([label,value,tab])=><a key={label} href={base+'?tab='+tab} target="_blank" rel="noreferrer"><b>{value}</b>{label}</a>)}</div>
       </header>
       <CalendarPlate days={calendar.days} onArtwork={onArtwork} selected={selected} onSelect={setSelected}/>
-      <RepositoryIndex data={archive} art={art} selected={selected} calendar={calendar}/>
+      <RepositoryIndex data={archive} art={art} selected={selected} calendar={calendar} ledger={ledger}/>
     </div>
     <div className="archive-travel" aria-hidden="true"/>
     {/* The desk is sticky while the room goes dark; anchors target its resting place. */}

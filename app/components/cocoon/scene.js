@@ -378,7 +378,8 @@ export async function mountCocoon(host, signal, intro, model) {
       if (!revealed && visible) {
         revealed = true;
         canvas.style.opacity = "1";
-        const reveal = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+        // A slow cross-fade from the opening film, so the hand-off reads as one shot.
+        const reveal = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, easing: "cubic-bezier(.2,.7,.2,1)" });
         reveal.finished.then(() => {
           if (!intro || signal.aborted) return;
           intro.pause();

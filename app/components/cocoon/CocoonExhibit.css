@@ -1,0 +1,35 @@
+/* The cocoon as the last room: the stage runs edge to edge and its top and
+   bottom dissolve into the page, so the visitor walks into the dark room and
+   back out instead of meeting a grey card. The mask works on whatever colour
+   the scene paints, including the backdrop it shifts while hatching. A short
+   goodbye sits in the corner before the footer. */
+.cocoon-exhibit {
+  position: relative;
+  margin: clamp(24px, 5vw, 64px) 0;
+  -webkit-mask-image: linear-gradient(180deg, #0000 0%, #000 13%, #000 87%, #0000 100%);
+  mask-image: linear-gradient(180deg, #0000 0%, #000 13%, #000 87%, #0000 100%);
+}
+.cocoon-placard {
+  position: absolute;
+  left: clamp(20px, 6vw, 96px);
+  bottom: 17%;
+  z-index: 2;
+  max-width: min(36rem, 80vw);
+  pointer-events: none;
+  color: #f7f3ea;
+  text-shadow: 0 1px 12px #0006;
+  opacity: .82;
+  transition: opacity .4s ease;
+}
+.cocoon-exhibit:hover .cocoon-placard,
+.cocoon-exhibit:focus-within .cocoon-placard { opacity: 1; }
+.cocoon-placard h2 {
+  font: italic 400 clamp(30px, 3.2vw, 46px)/1 Georgia, "Times New Roman", serif;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.cocoon-placard p {
+  margin-top: 6px;
+  font: italic 15px/1.45 Georgia, serif;
+  color: #e9e2d2;
+}
