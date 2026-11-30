@@ -445,7 +445,7 @@ const AppContent = () => {
             <>
               {shouldRenderCocoon && (
                 <Guarded>
-                  <div className="relative mx-4 my-10 overflow-hidden rounded-[2rem]">
+                  <div className="cocoon-exhibit">
                     <CocoonCanvas />
                   </div>
                 </Guarded>

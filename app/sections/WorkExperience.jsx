@@ -6,16 +6,10 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 
 import { workExperiences } from "../constants/index.jsx";
-import {
-  spacing,
-  layout,
-  responsive,
-  transitions,
-  cn,
-} from "../styles/spacing.jsx";
 import useDeviceDetection from "../hooks/useDeviceDetection.jsx";
 import SceneBoundary from "../components/SceneBoundary.jsx";
 import { WORK_ICON_IMAGE } from "../lib/imagePresets.js";
+import "./WorkExperience.css";
 
 const WorkExperienceScene = dynamic(
   () => import("../components/WorkExperienceScene.jsx"),
@@ -220,128 +214,88 @@ const WorkExperience = ({ disableHeavyVisuals = false }) => {
   return (
     <motion.section
       ref={sectionRef}
-      className={cn(
-        "c-space",
-        "font-site-default",
-        spacing.section.marginY,
-        "relative z-10",
-      )}
+      // Keep the outer margin: the Poke Ball landing finishes exactly where
+      // #work's box begins, so nav jumps and deep links land on a live page.
+      // The heading's clearance under the nav is padding, inside the box.
+      className="c-space font-site-default relative z-10 my-12 sm:my-16 lg:my-24"
       id="work"
       initial={{ opacity: 0 }}
-      whileInView={{ x: 0, opacity: 1 }}
-      transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
+      whileInView={{ opacity: 1 }}
+      transition={{ duration: 0.7, ease: "easeOut" }}
       viewport={{ once: true, amount: 0.1 }}
     >
-      <div className="w-full text-slate-600">
-        <motion.h2
-          className="text-4xl md:text-6xl font-semibold tracking-tighter text-slate-900 mb-4"
-          initial={{ x: -50, opacity: 0 }}
-          whileInView={{ x: 0, opacity: 1 }}
-          transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-          viewport={{ once: true, amount: 0.1 }}
-        >
-          My Work Experience
-        </motion.h2>
+      <header className="work-head">
+        <h2>Experience</h2>
+        <p>Where I've built things, and who I built them with.</p>
+      </header>
 
-        <div className="work-container">
-          {shouldUseScene && shouldMountScene && (
-            <SceneBoundary
-              name="WorkExperienceScene"
-              fallback={
-                <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
-                  3D preview unavailable.
-                </div>
-              }
-            >
-              <WorkExperienceScene
-                developerRef={attachDeveloper}
-                isActive={isSceneActive}
-              />
-            </SceneBoundary>
-          )}
-
-          {shouldUseScene && !shouldMountScene && (
-            <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
-              3D preview loads on view.
-            </div>
-          )}
-
-          <motion.div
-            className={cn("work-content", !shouldUseScene && "lg:col-span-5")}
-            initial={{ x: 50, opacity: 0 }}
-            whileInView={{ x: 0, opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.5, ease: "easeOut" }}
-            viewport={{ once: true, amount: 0.1 }}
+      <div className={`work-container${shouldUseScene ? "" : " work-container--solo"}`}>
+        {shouldUseScene && shouldMountScene && (
+          <SceneBoundary
+            name="WorkExperienceScene"
+            fallback={
+              <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
+                3D preview unavailable.
+              </div>
+            }
           >
-            <div className={cn(spacing.section.paddingY, spacing.card.padding)}>
-              {workExperiences.map((item, index) => (
-                <motion.div
-                  key={rowKeyOf(item)}
-                  onClick={() => handleRowSelect(rowKeyOf(item))}
-                  onPointerEnter={() => handleRowPointerEnter(rowKeyOf(item))}
-                  onPointerLeave={() => handleRowPointerLeave(rowKeyOf(item))}
-                  onFocus={(event) => handleRowFocus(event, rowKeyOf(item))}
-                  onBlur={() => handleRowBlur(rowKeyOf(item))}
-                  onKeyDown={(event) =>
-                    handleItemKeyDown(event, rowKeyOf(item))
-                  }
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${item.name} - ${item.pos}`}
-                  className="work-content_container group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9aad87] focus-visible:ring-offset-2"
-                  whileHover={{ scale: 1.05 }}
-                  initial={{ opacity: 0 }}
-                  whileInView={{ opacity: 1 }}
-                  transition={{
-                    duration: 0.5,
-                    delay: index * 0.1 + 0.3,
-                    ease: "easeOut",
-                  }}
-                  viewport={{ once: true, amount: 0.1 }}
-                >
-                  <div
-                    className={cn(
-                      layout.flex.col,
-                      "h-full justify-start items-center",
-                      spacing.text.paddingX,
-                    )}
-                  >
-                    <div className="work-content_logo">
-                      <Image
-                        className="w-full h-full object-contain"
-                        src={item.icon}
-                        alt={item.name}
-                        {...WORK_ICON_IMAGE}
-                      />
-                    </div>
+            <WorkExperienceScene
+              developerRef={attachDeveloper}
+              isActive={isSceneActive}
+            />
+          </SceneBoundary>
+        )}
 
-                    <div className="work-content_bar" />
-                  </div>
+        {shouldUseScene && !shouldMountScene && (
+          <div className="work-canvas grid place-items-center text-slate-500 text-sm font-medium">
+            3D preview loads on view.
+          </div>
+        )}
 
-                  <div className={cn(spacing.card.padding)}>
-                    <p className="font-bold text-slate-900">{item.name}</p>
-                    <p
-                      className={cn(
-                        responsive.text.sm,
-                        "text-slate-600",
-                        spacing.text.marginBottom,
-                      )}
-                    >
-                      {item.pos} -- <span>{item.duration}</span>
-                    </p>
-                    <p
-                      className={cn(
-                        "text-slate-600 group-hover:text-slate-900",
-                        transitions.default,
-                      )}
-                    >
-                      {item.title}
-                    </p>
+        <div className="work-content">
+          <div className="work-ledger">
+            {workExperiences.map((item, index) => (
+              <motion.div
+                key={rowKeyOf(item)}
+                onClick={() => handleRowSelect(rowKeyOf(item))}
+                onPointerEnter={() => handleRowPointerEnter(rowKeyOf(item))}
+                onPointerLeave={() => handleRowPointerLeave(rowKeyOf(item))}
+                onFocus={(event) => handleRowFocus(event, rowKeyOf(item))}
+                onBlur={() => handleRowBlur(rowKeyOf(item))}
+                onKeyDown={(event) => handleItemKeyDown(event, rowKeyOf(item))}
+                role="button"
+                tabIndex={0}
+                aria-label={`${item.name} - ${item.pos}`}
+                className="work-content_container"
+                // One short stagger, once: the ledger settles in as it arrives.
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                viewport={{ once: true, amount: 0.2 }}
+              >
+                <div className="work-rail">
+                  <div className="work-content_logo">
+                    <Image
+                      className="w-full h-full object-contain"
+                      src={item.icon}
+                      alt={item.name}
+                      {...WORK_ICON_IMAGE}
+                    />
                   </div>
-                </motion.div>
-              ))}
-            </div>
-          </motion.div>
+                  <div className="work-content_bar" />
+                </div>
+
+                <div className="work-entry">
+                  <p className="work-entry_name">{item.name}</p>
+                  <p className="work-entry_role">
+                    {item.pos}
+                    <span>{item.duration}</span>
+                  </p>
+                  <p className="work-entry_note">{item.title}</p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
         </div>
       </div>
     </motion.section>

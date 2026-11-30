@@ -62,6 +62,28 @@
 .star-bars {display:flex;height:86px;align-items:end;gap:7%;padding-top:7px}
 .star-bars>div {flex:1;display:grid;text-align:center;font:10px ui-monospace,monospace}.star-bars b {font-weight:400;color:var(--muted)}.star-bars i {background:linear-gradient(90deg,#49674d,#718261);margin-top:3px}.star-bars small {border-top:1px solid var(--line);padding-top:4px;font-size:10px}
 .archive-highlight a {display:block;line-height:1.2;margin:14px 0 7px;font-size:18px}.archive-highlight svg {display:inline}.archive-highlight p {font-size:13px;color:var(--muted)}
+/* Problem ledger (LeetCode): the notes' grammar, one figure, one bar, one list. */
+.problem-ledger {grid-template-columns:.9fr 1.45fr 1.05fr;margin-top:0}
+.ledger-total a {display:flex;align-items:baseline;gap:10px;margin:14px 0 6px;color:inherit}
+.ledger-total b {font:normal clamp(42px,4.4vw,64px)/.9 Georgia,serif;letter-spacing:-.06em;color:#233d2a}
+.ledger-total span {font:italic 16px/1.2 Georgia,serif}
+.ledger-total a:hover span {text-decoration:underline;text-underline-offset:3px}
+.ledger-total svg {display:inline;vertical-align:-1px}
+.ledger-total p {font:10px ui-monospace,monospace;color:var(--muted);letter-spacing:.02em}
+.problem-ledger .language-bar {margin:18px 0 14px}
+.ledger-key {list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6%}
+.ledger-key li {display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:7px}
+.ledger-label {grid-column:1/-1;font:italic 15px/1.2 Georgia,serif;display:flex;align-items:center;gap:6px}
+.ledger-label:before {content:"";width:8px;height:8px;border-radius:1px;background:var(--ink)}
+.ledger-key b {font:normal 27px/1.1 Georgia,serif;letter-spacing:-.04em;color:#233d2a}
+.ledger-key small {font:10px ui-monospace,monospace;color:var(--muted)}
+.ledger-track {grid-column:1/-1;height:3px;margin-top:6px;background:#2f3a2a1f;border-radius:2px;overflow:hidden}
+.ledger-track i {display:block;height:100%;background:var(--ink);border-radius:2px}
+.topic-bars {list-style:none;padding:0;margin:14px 0 0;display:grid;gap:7px}
+.topic-bars li {display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;column-gap:10px;row-gap:3px}
+.topic-bars span {font:14px/1.2 Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topic-bars b {grid-row:1/3;grid-column:2;text-align:right;font:10px ui-monospace,monospace;color:var(--muted);font-weight:400}
+.topic-bars i {height:3px;border-radius:2px;background:linear-gradient(90deg,#49674d,#718261)}
 .archive-colophon {display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font:10px ui-monospace,monospace;color:var(--muted)}
 .optics-rail {position:absolute;inset:0;pointer-events:none;z-index:3}.optics-stage {position:sticky;top:0;height:100svh;overflow:hidden;pointer-events:none}.optics-stage canvas {display:block;width:100%;height:100%}
 .archive-travel {height:0}.archive-desk[data-scene] .archive-travel {height:calc(150svh - var(--handoff-height,345px))}
@@ -103,6 +125,7 @@
   .archive-index{margin-top:16px;padding-bottom:26px}.repo-columns{grid-template-columns:1fr;gap:16px;padding-top:18px}
   .repo-head,.repo-row{grid-template-columns:minmax(0,1.7fr) minmax(48px,.8fr) 32px 47px;gap:6px}.repo-head{font-size:8px}.repo-row{font-size:11px}.repo-row strong{font-size:15px}.repo-row span:last-child svg{display:none}
   .inspection{border:0;border-top:1px solid var(--line);padding:14px 0 4px;gap:22px}.loupe{width:86px}.inspection p{font-size:13px;margin:4px 0}.inspection p br,.inspection small br{display:none}.inspection small br:after{content:" "}
+  .problem-ledger{grid-template-columns:1fr 1fr}.problem-ledger>section:nth-child(2){grid-column:1/-1;grid-row:2;border:0;border-top:1px solid var(--line);padding:13px 0 0}.problem-ledger .ledger-total b{font-size:44px}.ledger-key b{font-size:22px}
   .archive-notes{grid-template-columns:1.1fr 1fr;gap:16px}.archive-highlight{grid-column:1/-1}.archive-notes .archive-highlight{border:0;border-top:1px solid var(--line);padding:13px 0 0}.archive-notes h3,.inspection h3{font-size:21px}.language-key{gap:5px 8px}.archive-colophon{font-size:8px}
   .archive-desk[data-scene] .archive-travel {height:calc(90svh - var(--handoff-height))}
   .project-composition {grid-template-columns:1fr;grid-template-rows:auto auto auto auto;padding:87px 0 22px;min-height:100svh;max-width:520px;gap:0}
