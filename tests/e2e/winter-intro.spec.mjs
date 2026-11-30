@@ -196,7 +196,7 @@ test("scrolling up from the top of the page walks back out through the tunnel", 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("the parked scene is released far down the page and rebuilt near the top", async ({ page }) => {
+test("the walk back ends once the visitor goes well down the page, freeing the scene", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(READY)).toBeVisible({ timeout: 60_000 });
   await walkOut(page);
@@ -211,9 +211,18 @@ test("the parked scene is released far down the page and rebuilt near the top", 
       { timeout: 20_000 },
     )
     .toBeGreaterThan(2.6);
-  await expect(page.locator(`${INTRO} canvas`)).toHaveCount(0);
+  // The whole intro is gone, not just hidden.
+  await expect(page.locator(INTRO)).toHaveCount(0);
+  // Back at the top it is not rebuilt, and scrolling up stays on the page.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(page.locator(`${INTRO} canvas`)).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.mouse.move(1380, 600);
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.press("PageUp");
+  await page.waitForTimeout(1500);
+  await expect(page.locator(INTRO)).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.style.position)).not.toBe("fixed");
 });
 
 test("the session flag the section specs use suppresses the intro before it paints", async ({ browser }) => {
