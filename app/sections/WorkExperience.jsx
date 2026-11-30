@@ -214,7 +214,10 @@ const WorkExperience = ({ disableHeavyVisuals = false }) => {
   return (
     <motion.section
       ref={sectionRef}
-      className="c-space font-site-default relative z-10"
+      // Keep the outer margin: the Poke Ball landing finishes exactly where
+      // #work's box begins, so nav jumps and deep links land on a live page.
+      // The heading's clearance under the nav is padding, inside the box.
+      className="c-space font-site-default relative z-10 my-12 sm:my-16 lg:my-24"
       id="work"
       initial={{ opacity: 0 }}
       whileInView={{ opacity: 1 }}

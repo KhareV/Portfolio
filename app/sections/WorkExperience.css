@@ -8,7 +8,7 @@
   --we-hair: #d9dccd;
   --we-wash: #eef2e5;
   --we-brass: #b08b4a;
-  padding-top: clamp(84px, 8vw, 118px);
+  padding-top: clamp(56px, 5vw, 80px);
   color: var(--we-ink);
 }
 .work-head { max-width: 40rem; margin-bottom: clamp(26px, 3.6vw, 46px); }
