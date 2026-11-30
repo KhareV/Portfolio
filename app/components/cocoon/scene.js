@@ -5,6 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { DRACO_DECODER_PATH } from "../../lib/assetPaths";
 import { createFrameGovernor } from "../../lib/frameGovernor";
+import { createBufferParking } from "../../lib/bufferParking";
 import { createCocoonSound } from "./sound";
 import { Cocoon, HATCH_SECONDS, STRAIN_SHARE } from "./Cocoon";
 
@@ -75,10 +76,11 @@ function releaseScene(scene) {
 export async function mountCocoon(host, signal, intro, model) {
   const decoder = new DRACOLoader().setDecoderPath(DRACO_DECODER_PATH).setWorkerLimit(1);
   const scene = new THREE.Scene();
-  let renderer, controls, observer, resize, governor, cocoon, studioMap;
+  let renderer, controls, observer, resize, governor, cocoon, studioMap, parking;
   function dispose() {
     renderer?.setAnimationLoop(null);
     observer?.disconnect();
+    parking?.dispose();
     resize?.disconnect();
     governor?.dispose();
     controls?.dispose();
@@ -374,6 +376,7 @@ export async function mountCocoon(host, signal, intro, model) {
       }
       placeContacts();
       controls.update(delta);
+      parking?.restore();
       renderer.render(scene, camera);
       if (!revealed && visible) {
         revealed = true;
@@ -409,6 +412,9 @@ export async function mountCocoon(host, signal, intro, model) {
     }
     observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
     observer.observe(host);
+    // Far from the exhibit its drawing buffers are released; on the way back
+    // a frame is drawn while it is still off-screen, so it arrives complete.
+    parking = createBufferParking(canvas, host, { onRestore: () => renderer.render(scene, camera) });
     document.addEventListener("visibilitychange", sync, { signal });
     host.addEventListener("keydown", keydown, { signal });
     signal.addEventListener("abort", dispose, { once: true });
