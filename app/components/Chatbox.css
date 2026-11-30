@@ -37,9 +37,50 @@
   justify-self: end; max-width: 90%; padding: 6px 12px; border-radius: 10px 10px 1px 10px;
   color: #f8efdc; background: #294450; font-size: .8rem; overflow-wrap: anywhere;
 }
-.ask-answer { border-left: 2px solid #b49359; padding: 1px 0 2px 12px; max-width: 48ch; line-height: 1.55; overflow-wrap: anywhere; }
-.ask-answer p + p { margin-top: .55em; }
-.ask-answer a { text-decoration: underline; text-underline-offset: 2px; }
+/* Replies are set like a letter on the desk's paper: serif text, italic section
+   heads ruled out to the margin, gold marks in the gutter, and a tray of printed
+   tags where the model sends a table. */
+.ask-answer {
+  border-left: 2px solid #b49359; padding: 1px 0 2px 13px; max-width: 52ch;
+  font: 400 .95rem/1.62 Georgia, "Times New Roman", serif; color: #1f3440; overflow-wrap: anywhere;
+}
+.ask-md > :first-child { margin-top: 0; }
+.ask-md > :last-child { margin-bottom: 0; }
+.ask-md p { margin: .55em 0; }
+.ask-md h4 {
+  display: flex; align-items: center; gap: 10px; margin: 1.1em 0 .35em;
+  font: italic 400 1.03rem/1.25 Georgia, serif; color: #6d4f24;
+}
+.ask-md h4::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, #c9ad74, #c9ad7400); }
+.ask-md ul, .ask-md ol { margin: .35em 0 .7em; padding: 0; list-style: none; }
+.ask-md li { position: relative; margin: .4em 0; padding-left: 1.15em; }
+.ask-md ul > li::before {
+  content: ""; position: absolute; left: .1em; top: .66em; width: 5px; height: 5px;
+  border: 1px solid #b08b4a; transform: rotate(45deg);
+}
+.ask-md ol { counter-reset: ask-step; }
+.ask-md ol > li { counter-increment: ask-step; padding-left: 1.45em; }
+.ask-md ol > li::before { content: counter(ask-step) "."; position: absolute; left: 0; color: #9a7a43; font-style: italic; }
+.ask-md strong, .ask-label { font-weight: 700; color: #142832; }
+.ask-sub { display: block; margin-top: .08em; font-style: italic; font-size: .86rem; color: #6b685b; }
+.ask-md a {
+  color: #24465e; text-decoration: underline 1px #c9ad74; text-underline-offset: 3px;
+}
+.ask-md a:hover { text-decoration-color: currentColor; }
+.ask-md code { font: .82rem/1.4 Menlo, monospace; padding: 1px 4px; border-radius: 3px; background: #efe5cf; }
+.ask-spec {
+  display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: baseline;
+  margin: .45em 0 .8em; padding: 11px 13px; border: 1px solid #e1d2b1; border-radius: 3px;
+  background: #fffaf0; box-shadow: inset 0 0 0 3px #faf3e6;
+}
+.ask-spec dt { font: italic .9rem/1.45 Georgia, serif; color: #6d4f24; }
+.ask-spec dd { margin: 0; }
+.ask-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.ask-tag {
+  padding: 3px 8px; border: 1px solid #c9b893; border-radius: 2px;
+  font: 500 .74rem/1.2 system-ui, sans-serif; color: #1f3d4e;
+  background: linear-gradient(#fffdf6, #f5ead4); box-shadow: 0 1px 0 #dccca8;
+}
 .ask-caret { display: inline-block; width: 1px; height: 1em; margin-left: 2px; background: #72542e; vertical-align: text-bottom; }
 .ask-thinking { font-family: Georgia, serif; font-style: italic; }
 .ask-compose { flex: none; padding: 11px 18px 10px; border-top: 1px solid var(--rule); background: #f4eddf; }
@@ -68,4 +109,7 @@
   .ask-prompts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .ask-prompts button { justify-content: center; padding-inline: 2px; gap: 2px; }
   .ask-compose input { font-size: 16px; }
+  .ask-answer { font-size: .9rem; }
+  .ask-spec { grid-template-columns: 1fr; gap: 3px; }
+  .ask-spec dd + dt { margin-top: 6px; }
 }
