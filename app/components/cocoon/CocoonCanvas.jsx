@@ -66,13 +66,8 @@ export default function CocoonCanvas() {
         poster="/cocoon/preview.webp" src="/cocoon/opening.mp4"
         className="absolute inset-0 h-full w-full object-cover" />
       <div className="cocoon-placard">
-        <h2>Chromastone</h2>
-        <p>Spun from silk, one strand at a time.</p>
-        <ul>
-          <li>Drag to orbit</li>
-          <li><kbd>Space</kbd>pause</li>
-          <li><kbd>R</kbd>hatch</li>
-        </ul>
+        <h2>Thanks for stopping by.</h2>
+        <p>Happy to have hosted you here.</p>
       </div>
     </div>
   );
