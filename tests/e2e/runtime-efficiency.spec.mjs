@@ -87,10 +87,10 @@ test("rapid disk selections settle on one project; the choice survives scrolling
     href: document.querySelector(".project-action").href,
   }));
   const chosen = await state();
-  expect(chosen.title).toBe("Pixabay Gallery");
+  expect(chosen.title).toBe("ContentChain");
   expect(chosen.pressed).toBe(chosen.title);
-  expect(chosen.screen).toBe(chosen.title + " project preview");
-  expect(chosen.href).toContain("Pixabay-Gallery");
+  expect(chosen.screen).toContain(chosen.title + " artwork.");
+  expect(chosen.href).toBe("https://github.com/KhareV/ContentChain-Public");
   await scrollToId(page, "github");
   await page.waitForTimeout(800);
   await scrollToId(page, "projects");
