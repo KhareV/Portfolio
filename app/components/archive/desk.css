@@ -78,7 +78,7 @@
 .project-action:hover {transform:translateY(-1px)}
 .crt-position {grid-column:2;grid-row:1/3;width:100%;align-self:center;aspect-ratio:1.16;position:relative}
 .crt-fallback {position:absolute;inset:4% 4% 21%;border-radius:8% 9% 8% 8%;background:linear-gradient(128deg,#fff2ce,#c6ad85 62%,#b29873);padding:7% 7% 8%;box-shadow:inset 2px 3px 4px #fff4d7,inset -8px -4px 5px #8c7858,8px 5px #a69373,12px 19px 21px #634f3240}
-.crt-fallback>div {height:100%;background:#191e17;border:7px solid #28291f;border-radius:7%;overflow:hidden;display:grid;align-items:center;box-shadow:0 0 0 4px #8b775b}
+.crt-fallback>div {height:100%;background:#191e17;border:7px solid #28291f;border-radius:7%;overflow:hidden;box-shadow:0 0 0 4px #8b775b}
 .crt-fallback img {width:100%;height:100%;object-fit:contain}.crt-fallback i {position:absolute;top:102%;height:23%;left:-2%;width:105%;border-radius:7px;background:linear-gradient(160deg,#eedbb4,#baa17b);box-shadow:inset 1px 2px 3px #fff9,inset -5px -4px 6px #8c7357,5px 7px 0 #76664e,12px 16px 18px #483a2959}
 .crt-fallback i:after {content:"";position:absolute;right:10%;top:32%;width:32%;height:14%;background:#302a1e;border:2px solid #a78e67}
 .disk-rack {position:relative;display:flex;align-items:end;gap:2.3%;padding:0 1.7% 7px;margin:14px 0 6px;isolation:isolate}
