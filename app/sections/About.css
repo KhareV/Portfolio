@@ -25,7 +25,7 @@
   background: #12243a url('/paper/endpaper.webp') center 79% / cover;
   box-shadow: inset 0 0 0 1px #b5945b;
 }
-.folio-location, .folio-label, .folio-collectible small {
+.folio-location, .folio-label {
   font: 600 .66rem/1.45 ui-monospace, monospace;
   text-transform: uppercase; letter-spacing: .14em;
 }
@@ -89,7 +89,7 @@
 .folio-card-mount { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(46%, 177px); display: flex; justify-content: center; }
 .folio-collectible figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 1px solid #ddca9c56; padding: 16px 20px; }
 .folio-collectible figcaption span { font: italic 1.55rem/1.15 var(--folio-serif); }
-.folio-collectible small { color: #dfceb2; font-size: .57rem; }
+.folio-collectible small { color: #dfceb2; font: italic .92rem/1.3 var(--folio-serif); white-space: nowrap; }
 .folio-tools { grid-column: span 5; background: #1b343b; color: #f6efde; }
 .folio-tools h3, .folio-contact h3 { font-size: clamp(37px, 3.9vw, 64px); line-height: 1.03; }
 .folio-tools dl { margin-top: 23px; border-top: 1px solid #ddcdb94d; }

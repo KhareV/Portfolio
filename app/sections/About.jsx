@@ -158,7 +158,7 @@ const About = ({ disableHeavyVisuals = false }) => {
               ) : holoCardStatic(holoCardWidth)}
             </div>
           </div>
-          <figcaption><span>Giratina V</span><small>Japanese holofoil</small></figcaption>
+          <figcaption><span>Giratina V</span><small>(Yes, I really own this!)</small></figcaption>
         </figure>
 
         <article className="folio-tools">
