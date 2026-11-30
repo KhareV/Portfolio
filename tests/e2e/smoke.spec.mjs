@@ -1,6 +1,6 @@
 // Cross-browser smoke (@xbrowser): full page renders, all sections present, no uncaught errors,
 // no failed same-origin requests. Runs on chromium, firefox and webkit projects.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub, dismissConsentIfShown, scrollToId } from "./helpers.mjs";
 
 test("@xbrowser full page renders without errors", async ({ page, context }) => {
