@@ -150,8 +150,8 @@ test("formatAnswer escapes HTML exactly as before", () => {
 
 test("getFallbackResponse keeps keyword semantics (last matching key wins)", () => {
   assert.match(getFallbackResponse("how can i contact you?"), /kharevedant05@gmail\.com/);
-  assert.match(getFallbackResponse("hello"), /Hello! I am Vedant/);
-  assert.match(getFallbackResponse("random"), /I can help with Vedant/);
+  assert.match(getFallbackResponse("hello"), /hey there!/);
+  assert.match(getFallbackResponse("random"), /i&#039;m vedant&#039;s ai/);
 });
 
 // ---------- handler ----------
@@ -374,4 +374,47 @@ test("formatAnswer: consecutive labelled lists become one specimen of tags", () 
       '<dd><span class="ask-tags"><span class="ask-tag">MongoDB</span><span class="ask-tag">SQL</span></span></dd></dl>' +
       '<p>Email: <a href="mailto:a@b.co">a@b.co</a></p></div>',
   );
+});
+
+test("formatAnswer: the voice's styles map to a fixed vocabulary, unknown ones stay plain", () => {
+  assert.equal(
+    formatAnswer("{{big,red:BIG}} {{evil:<b>x</b>}} {{gold, foil:shiny}}"),
+    '<div class="ask-md"><p><span class="ask-fx ask-fx-big ask-fx-red">BIG</span> &lt;b&gt;x&lt;/b&gt; ' +
+      '<span class="ask-fx ask-fx-gold ask-fx-foil">shiny</span></p></div>',
+  );
+});
+
+test("handler: a short Groq rate-limit wait is retried once", async () => {
+  let calls = 0;
+  const handler = createChatHandler({
+    apiKey: FAKE_KEY,
+    model: "test-model",
+    getPrompt: () => "SYSTEM",
+    logger: silentLogger,
+    fetchImpl: async () => {
+      calls += 1;
+      return calls === 1
+        ? new Response("slow down", { status: 429, headers: { "retry-after": "0.01" } })
+        : okGroq("back");
+    },
+  });
+  const res = await handler(post('{"question":"hi"}'));
+  assert.equal(res.headers.get(CHAT_SOURCE_HEADER), "model");
+  assert.equal(calls, 2);
+});
+
+test("handler: a long Groq rate-limit wait falls back without retrying", async () => {
+  let calls = 0;
+  const handler = createChatHandler({
+    apiKey: FAKE_KEY,
+    getPrompt: () => "SYSTEM",
+    logger: silentLogger,
+    fetchImpl: async () => {
+      calls += 1;
+      return new Response("slow down", { status: 429, headers: { "retry-after": "40" } });
+    },
+  });
+  const res = await handler(post('{"question":"hi"}'));
+  assert.equal(res.headers.get(CHAT_SOURCE_HEADER), "fallback");
+  assert.equal(calls, 1);
 });

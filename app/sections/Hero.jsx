@@ -457,7 +457,7 @@ const Hero = () => {
             transition={{ delay: 0.2, duration: 0.85, ease: "easeOut" }}
           >
             <h2 className="font-hero-serif text-[clamp(2.15rem,4.5vw,3.9rem)] leading-[1.03] text-[#fff7f1]">
-              Full-stack developer in Chennai.
+              Articulate, Poised, Principled, Vision-Driven
             </h2>
             <p className="mt-4 max-w-[560px] font-hero-serif text-[clamp(0.9rem,1.2vw,1.08rem)] leading-[1.6] text-[#fff1e8]">
               I study computer science at VIT Chennai. I’ve built 40+ projects

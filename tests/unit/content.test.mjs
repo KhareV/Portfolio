@@ -24,7 +24,7 @@ test("timeline lists the SDE role, then the internship, with the approved dates"
 test("assistant prompt knows both Walmart roles and must not invent details", () => {
   assert.match(prompt, /Software Development Engineer.*Jan 2027/);
   assert.match(prompt, /Software Engineer Intern.*May 2026 - Jul 2026/);
-  assert.match(prompt, /Do not invent responsibilities/);
+  assert.match(prompt, /don't invent details[^\n]*no specifics about what you worked on at walmart/);
   assert.doesNotMatch(prompt, /Incoming SWE Intern/);
 });
 

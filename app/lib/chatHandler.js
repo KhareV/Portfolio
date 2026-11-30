@@ -21,6 +21,8 @@ const reasoningOptions = (model) =>
     ? { reasoning_effort: "low", include_reasoning: false }
     : {};
 export const GROQ_TIMEOUT_MS = 15000;
+// Longest rate-limit wait worth sitting through before answering from the fallback.
+const MAX_RETRY_WAIT_S = 6;
 export const CHAT_SOURCE_HEADER = "x-chat-source";
 
 export const escapeHtml = (input) => {
@@ -47,8 +49,24 @@ const TABLE_RULE = /^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*(:?-{2,}:?)?\s*\|?\s*$/;
 const DASH_LABEL = /^([^–—:*]{2,48}?)\s+[–—-]\s+(.+)$/;
 const COLON_LABEL = /^([^:/*]{2,32}):\s+(.+)$/;
 
+// The voice's party tricks ("say it in red", "talk really loud"): a small,
+// fixed vocabulary of styles the model may ask for as {{red,big:text}}. Only
+// listed names become classes, and the text inside is already escaped.
+const FX = new Set([
+  "red", "green", "blue", "purple", "orange", "pink", "teal", "gold", "indigo",
+  "big", "loud", "small", "bold", "italic", "foil", "stamp", "mono", "spaced",
+  "underline", "highlight", "tilt", "strike",
+]);
+const styled = (safe) =>
+  safe.replace(/\{\{([a-z]+(?:\s*[,+ ]\s*[a-z]+)*)\s*:\s*(.+?)\}\}/g, (whole, names, text) => {
+    const classes = names.split(/[\s,+]+/).filter((name) => FX.has(name));
+    return classes.length
+      ? `<span class="${["ask-fx", ...classes.map((name) => `ask-fx-${name}`)].join(" ")}">${text}</span>`
+      : text;
+  });
+
 const emphasis = (safe) =>
-  safe
+  styled(safe)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1<em>$2</em>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -196,19 +214,21 @@ export const formatAnswer = (answer) => {
 };
 
 export function getFallbackResponse(question) {
+  // Used when the model is unreachable: the same voice, with the emoji
+  // openers these canned replies have always had.
   const responseMap = {
-    hello:
-      "Hello! I am Vedant's assistant. Ask me about projects, skills, work, or contact details.",
+    hello: "👋 hey there!\nwhat do you want to know? projects, skills, walmart, or how to reach me.",
     "who are you":
-      "I am Vedant's portfolio assistant. I can answer questions about his background, projects, and experience.",
-    "who r u":
-      "I am Vedant's portfolio assistant. Ask me anything about his work and achievements.",
+      "🤖 i'm vedant's ai, the version of me that answers on this site.\nask about my projects, skills, or experience.",
+    "who r u": "hey! 👋 i'm vedant's virtual assistant. i chat about his projects, skills, and background, in his casual style.",
+    "what projects":
+      "🚀 the ones i'd show you first:\n- MedWE – telemedicine and medicine delivery (SIH finalist)\n- SkillBridge – education lending on ethereum smart contracts\n- Voyageur – ai travel recommendations\n- PropertyDhundo – real estate marketplace with price prediction",
     contact:
-      "You can reach Vedant at kharevedant05@gmail.com and connect on LinkedIn: https://www.linkedin.com/in/vedantkhare",
+      "📬 let's talk.\n- Email: kharevedant05@gmail.com\n- LinkedIn: https://www.linkedin.com/in/kharevedant05",
     walmart:
-      "Vedant was a Software Engineer Intern at Walmart Global Tech (May 2026 - Jul 2026) and joins full-time as a Software Development Engineer starting Jan 2027.",
+      "i did the sparkplug internship at Walmart Global Tech (May 2026 - Jul 2026), and i'm joining full-time as a software development engineer in Jan 2027.",
     default:
-      "I can help with Vedant's profile, projects, skills, hackathons, and contact details. Ask any question.",
+      "✨ hey there! i'm vedant's ai. ask me about:\n- my projects and hackathons\n- skills and experience\n- walmart\n- how to get in touch",
   };
 
   let answer = responseMap.default;
@@ -253,30 +273,44 @@ export const createChatHandler = ({
   const callModel = async (question) => {
     const prompt = getPrompt();
 
-    const response = await fetchImpl(GROQ_CHAT_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.6,
-        max_tokens: 800,
-        ...reasoningOptions(model),
-        messages: [
-          {
-            role: "system",
-            content: prompt,
-          },
-          {
-            role: "user",
-            content: question,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    // One deadline covers the first attempt and a possible retry.
+    const signal = AbortSignal.timeout(timeoutMs);
+    const send = () =>
+      fetchImpl(GROQ_CHAT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.6,
+          max_tokens: 800,
+          ...reasoningOptions(model),
+          messages: [
+            {
+              role: "system",
+              content: prompt,
+            },
+            {
+              role: "user",
+              content: question,
+            },
+          ],
+        }),
+        signal,
+      });
+
+    let response = await send();
+    // Groq's per-minute token budget refills continuously. When it asks for a
+    // short wait, wait once and retry rather than dropping to a canned reply.
+    if (response.status === 429) {
+      const wait = Number.parseFloat(response.headers.get("retry-after"));
+      if (wait > 0 && wait <= MAX_RETRY_WAIT_S) {
+        await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+        response = await send();
+      }
+    }
 
     if (!response.ok) {
       // Status only: the upstream body is not logged.
