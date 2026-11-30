@@ -168,11 +168,16 @@ export async function createDesk(root,projects,initial,commit,fail){
     const landingY=travel.offsetTop+travel.offsetHeight;
     root.style.setProperty('--landing-h',landingH+'px');
     const readingY=reading.offsetHeight;
+    // The desk rests, fully usable, for a stretch of scroll before the dusk
+    // begins, so nobody has to land on an exact pixel to pick a disk. The
+    // runway grows by the same amount, so the dusk itself keeps its pace.
+    const hold=Math.round(h*(w<=760?.2:.32));
+    root.style.setProperty('--dusk-hold',hold+'px');
     const monitorPos=origin2(monitor,landing);
     layout={w,h,top,plateW:plate.offsetWidth,plateH:plate.offsetHeight,plateX:reading.offsetLeft,
       naturalTop:root.querySelector('.archive-mast').offsetHeight+parseFloat(getComputedStyle(wrap).marginTop),
       readingY,bridgeStart:readingY-handoff,projectY:landingY,indexY:index.offsetTop,
-      duskStart:landingY+Math.max(0,landingH-h),
+      duskStart:landingY+Math.max(0,landingH-h),hold,
       monitor:{...monitorPos,w:monitor.offsetWidth,h:monitor.offsetHeight},
       bays:bays.map(b=>({...origin2(b,landing),w:b.offsetWidth,h:b.offsetHeight})),
       parts:Array.from(workCopy.children),
@@ -223,8 +228,11 @@ export async function createDesk(root,projects,initial,commit,fail){
     // Last Light: from the desk at rest to Let's Talk at the top of the page.
     const contactNode=contactEl();
     const contactTop=contactNode?contactNode.getBoundingClientRect().top:rootRect.bottom;
-    const q=clamp((scrolled-L.duskStart)/Math.max(1,contactTop-rootTop-L.duskStart));
-    dusking=q>0;
+    const dawn=L.duskStart+L.hold;
+    const q=clamp((scrolled-dawn)/Math.max(1,contactTop-rootTop-dawn));
+    // A few pixels of dead zone: landing on #projects (nav jump) can round a
+    // hair past the dusk start, which would otherwise lock disk selection.
+    dusking=q>.002;
     if(Math.abs(q-shownQ)>.0005){shownQ=q;root.dataset.dusk=q.toFixed(3)}
     if(dusking && swap)settle(swap.to);
     dusk.seek(q);

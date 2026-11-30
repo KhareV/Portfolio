@@ -152,20 +152,23 @@ export const REACH = {
   ...curl("L", 0.3, 0.4, 0.25),
 };
 
-// Reference 3: the coil. Shoulders past the hips, lead arm to screen-left,
-// ball hand far back to screen-right, eyes still on the visitor.
+// Reference 3: the coil. Shoulders past the hips, glove arm pointing at the
+// target on screen-left, and the throwing arm cocked in an L: elbow level with
+// the shoulder and behind it, forearm upright, ball beside the ear. Eyes stay
+// on the visitor.
 export const COIL = {
   Hips: [-0.06, -0.94, 0.12],
   Spine0: [0.06, -0.24, 0.06],
-  Spine1: [0.11, -0.43, 0.13],
+  Spine1: [0.1, -0.41, 0.15],
   Neck: [0, 0.4, 0],
   Head: [0.12, 0.84, -0.1],
-  RShoulder: [0, 0, 0.1],
-  RArm: { aim: [0.92, -0.29, -0.55], twist: 0.22 },
-  RForeArm: { aim: [1, -0.1, -0.08] },
-  RHand: [0, 0, 0.6],
-  LArm: { aim: [-0.91, 0.28, 0.67] },
-  LForeArm: { aim: [-1, 0.05, 0.55] },
+  RShoulder: [0, 0, -0.22],
+  RArm: { aim: [0.86, 0.17, -0.48], twist: 0.12 },
+  RForeArm: { aim: [0.2, 0.95, -0.22], twist: 0.6 },
+  // Wrist cocked back behind the ball (negative z extends it in this rig).
+  RHand: [0, 0, -0.2],
+  LArm: { aim: [-0.88, 0.34, 0.46] },
+  LForeArm: { aim: [-0.55, 0.56, 0.62] },
   LHand: [0, 0, -0.1],
   RThigh: { aim: [-0.3, -1, 0.2] },
   RLeg: { aim: [-0.12, -1, 0] },
@@ -175,6 +178,18 @@ export const COIL = {
   LJakets: [0.1, 0, 0.15],
   ...GRIP,
   ...curl("L", 0.25, 0.3, 0.2),
+};
+
+// The coil keeps loading through its hold, so the scroll never parks on a
+// frozen frame: a touch more turn, the elbow drifts back, the glove reaches.
+export const COIL_DEEP = {
+  ...COIL,
+  Hips: [-0.07, -0.99, 0.13],
+  Spine1: [0.11, -0.47, 0.17],
+  RArm: { aim: [0.8, 0.24, -0.55], twist: 0.14 },
+  RForeArm: { aim: [0.14, 0.95, -0.3], twist: 0.62 },
+  LArm: { aim: [-0.92, 0.38, 0.4] },
+  LForeArm: { aim: [-0.66, 0.5, 0.56] },
 };
 
 // Overhand: hips have unwound first, the elbow is high and leading, the ball
@@ -188,7 +203,9 @@ export const OVERHAND = {
   RShoulder: [0, 0.1, -0.2],
   RArm: { aim: [-0.89, 0.55, -0.4] },
   RForeArm: { aim: [0.15, 1, -0.45] },
-  RHand: [0, 0, 0.7],
+  // Layback: the wrist stays extended so the ball rides on the finger pads
+  // behind the hand instead of the glove curling over the top of it.
+  RHand: [0, 0, -0.5],
   LArm: { aim: [-0.55, -0.35, 0.75] },
   LForeArm: { aim: [0.25, -0.15, 1] },
   LHand: [0, 0, -0.3],
@@ -212,7 +229,8 @@ export const THROW = {
   RShoulder: [0, 0.2, -0.05],
   RArm: { aim: [-0.5, 0, 1] },
   RForeArm: { aim: [-0.55, -0.08, 1] },
-  RHand: [-0.1, -0.17, -0.16],
+  // Still behind the ball as it leaves the fingers; the snap comes after.
+  RHand: [-0.1, -0.17, -0.12],
   LArm: { aim: [0.55, -0.6, -0.5] },
   LForeArm: { aim: [0, 0.35, 0.9] },
   LHand: [0, 0, -0.4],
@@ -235,7 +253,8 @@ export const FINISH = {
   Head: [-0.46, -0.93, 0.28],
   RArm: { aim: [-0.2, -0.38, 1] },
   RForeArm: { aim: [0.29, -0.52, 1] },
-  RHand: [-0.19, -0.22, -0.3],
+  // Follow-through: the wrist snaps down once the ball is free.
+  RHand: [-0.19, -0.22, 0.34],
   RJakets: [-0.21, 0.13, -0.29],
   LJakets: [-0.19, 0.04, -0.23],
 };

@@ -501,14 +501,6 @@ html.paper-in-view {
   top: min(0px, calc(100dvh - var(--paper-hero-height)));
 }
 
-/* The unfolding sheet is About's entrance. Show its live cards at the
-   settled position and brightness as the paper uncovers them. */
-#about[data-paper-arrived] > h2,
-#about[data-paper-arrived] > h2 + div > div {
-  opacity: 1 !important;
-  transform: none !important;
-}
-
 /* The live page sits in front of the room as a single, continuous sheet. */
 .pass-about[data-holds-paper] {
   height: var(--paper-about-height);

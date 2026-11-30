@@ -39,12 +39,41 @@ export async function prepareScene(canvas, bubble) {
   const sky = createBackdrop(),
     capture = createCapture();
   back.add(sky.mesh, capture.mesh);
-  trainer.scene.add(new T.HemisphereLight(0xfff7e9, 0xc7b7d7, 1.85));
-  const key = new T.DirectionalLight(0xfff3dd, 2.25);
-  key.position.set(-4, 7, 6);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  trainer.scene.add(new T.HemisphereLight(0xfff4e2, 0xb3a6cf, 1.2));
+  // The sun lives in the world, anchored on the chest and oriented with the
+  // lens, so self-shadows stay on the body while the camera travels.
+  const key = new T.DirectionalLight(0xfff0d8, 2.75);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  const shadowCam = key.shadow.camera;
+  shadowCam.left = shadowCam.bottom = -2.4;
+  shadowCam.right = shadowCam.top = 2.4;
+  shadowCam.near = 1;
+  shadowCam.far = 18;
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.03;
+  key.shadow.radius = 2.5;
+  // Cel shadows read as a second tone, not a hole: keep some sun in them.
+  key.shadow.intensity = 0.55;
+  trainer.scene.add(key, key.target);
+  const keyFrom = new T.Vector3(-4, 7, 6).normalize(),
+    chest = new T.Vector3();
   const rim = new T.DirectionalLight(0xb3e7ff, 0.85);
   rim.position.set(4, 1, -2);
-  trainer.camera.add(key, key.target, rim, rim.target);
+  trainer.camera.add(rim, rim.target);
+  ball.traverse((o) => {
+    if (o.isMesh && o.material?.isMeshPhongMaterial)
+      o.castShadow = o.receiveShadow = true;
+  });
+  // Sky, the green streak field, then the flight lanes behind the throw.
+  const RIM_SKY = new T.Color(0xd8f2ff),
+    RIM_GRASS = new T.Color(0xd2ff86),
+    RIM_FLIGHT = new T.Color(0x86f4ff),
+    SUN = new T.Color(0xfff0d8),
+    SUN_GRASS = new T.Color(0xf7ffd8),
+    tint = new T.Color();
   const glowCanvas = document.createElement("canvas");
   glowCanvas.width = glowCanvas.height = 96;
   const ctx = glowCanvas.getContext("2d"),
@@ -134,6 +163,21 @@ export async function prepareScene(canvas, bubble) {
     const spoken = ramp(0.34, 0.377, p);
     const syllables = spoken < 1 ? words.length * spoken : 0;
     trainer.update(p, 0.22 * Math.abs(Math.sin(syllables * 1.25)) * talk);
+    trainer.chest(chest);
+    key.target.position.copy(chest);
+    key.position
+      .copy(keyFrom)
+      .applyQuaternion(trainer.camera.quaternion)
+      .multiplyScalar(8)
+      .add(chest);
+    key.target.updateMatrixWorld();
+    const streak = ease(0.422, 0.514, p),
+      flight = ease(0.658, 0.692, p);
+    tint.copy(RIM_SKY).lerp(RIM_GRASS, streak).lerp(RIM_FLIGHT, flight);
+    trainer.cel.uniforms.rimColor.value.copy(tint);
+    trainer.cel.uniforms.rimStrength.value = 0.36 + 0.14 * streak;
+    rim.color.copy(tint);
+    key.color.copy(SUN).lerp(SUN_GRASS, streak);
     let x = w * 0.5,
       y = h * 0.5,
       radius = trainer.macroRadius,
@@ -262,6 +306,7 @@ export async function prepareScene(canvas, bubble) {
     geometries.forEach((g) => g.dispose());
 
     capture.uniforms.sheet.value?.dispose();
+    trainer.cel.dispose();
     renderer.dispose();
   }
   try {

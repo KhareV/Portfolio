@@ -86,7 +86,7 @@ class HeroChatErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="grid h-full place-items-center rounded-[20px] bg-[#2b2120] text-[#ffe9d9]">
+        <div className="grid h-full place-items-center rounded-md bg-[#172b37] text-[#f4e4bf]">
           Chat is temporarily unavailable.
         </div>
       );
@@ -451,27 +451,27 @@ const Hero = () => {
 
         <div className="mt-[3vh] grid w-full grid-cols-1 gap-8 sm:gap-12 md:mt-[12vh] md:grid-cols-[minmax(0,620px)_1fr] md:items-end">
           <motion.article
-            className="-mt-[15px] w-full max-w-[620px] rounded-[26px] border border-[#e8c8b3]/35 bg-[#8c5b52]/43 p-5 shadow-[0_24px_70px_rgba(25,12,12,0.3)] backdrop-blur-[12px] sm:p-8 md:p-10"
+            className="-mt-[15px] w-full max-w-[620px] rounded-md border border-[#e1caad]/50 bg-[#292b2b]/75 p-4 shadow-[0_24px_70px_rgba(25,20,15,0.32)] backdrop-blur-[12px] sm:p-7"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.85, ease: "easeOut" }}
           >
             <h2 className="font-hero-serif text-[clamp(2.15rem,4.5vw,3.9rem)] leading-[1.03] text-[#fff7f1]">
-              Articulate, Poised, Principled, Vision-Driven
+              Full-stack developer in Chennai.
             </h2>
             <p className="mt-4 max-w-[560px] font-hero-serif text-[clamp(0.9rem,1.2vw,1.08rem)] leading-[1.6] text-[#fff1e8]">
-              B.Tech. CSE student at VIT Chennai with 40+ projects and multiple
-              hackathon wins. Specializing in full-stack development, blockchain
-              solutions, and AI integration.
+              I study computer science at VIT Chennai. I’ve built 40+ projects
+              and spent the summer of 2026 as a software engineering intern at
+              Walmart Global Tech.
             </p>
 
-            <div className="mt-6 h-[320px] sm:h-[420px] md:h-[560px]">
+            <div className="mt-6 h-[490px] sm:h-[510px] md:h-[530px]">
               <MessageProvider>
                 <HeroChatErrorBoundary>
                   {shouldMountChat ? (
                     <Suspense
                       fallback={
-                        <div className="grid h-full place-items-center rounded-[20px] bg-[#2b2120] text-[#ffe9d9]">
+                        <div className="grid h-full place-items-center rounded-md bg-[#172b37] text-[#f4e4bf]">
                           Loading chat...
                         </div>
                       }
@@ -479,15 +479,8 @@ const Hero = () => {
                       <ChatBox />
                     </Suspense>
                   ) : (
-                    <div className="grid h-full place-items-center rounded-[20px] border border-white/15 bg-[#2b2120]/70 p-6 text-center">
-                      <div>
-                        <p className="font-hero-serif text-[#ffe9d9]">
-                          Chat assistant is starting with the hero.
-                        </p>
-                        <p className="mt-2 text-sm text-[#ffe9d9]/80">
-                          Optimizing startup and loading your chat interface...
-                        </p>
-                      </div>
+                    <div className="grid h-full place-items-center rounded-md bg-[#172b37] text-[#f4e4bf]">
+                      Loading Ask Vedant…
                     </div>
                   )}
                 </HeroChatErrorBoundary>

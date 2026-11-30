@@ -8,7 +8,9 @@ const toProgress = (page, q) => page.evaluate((value) => {
   const runway = desk.querySelector(".archive-travel");
   const landing = desk.querySelector(".project-landing");
   const top = desk.getBoundingClientRect().top + scrollY;
-  const start = top + runway.offsetTop + runway.offsetHeight + Math.max(0, landing.offsetHeight - innerHeight);
+  // The desk holds, usable, for --dusk-hold before the dusk begins.
+  const hold = parseFloat(getComputedStyle(desk).getPropertyValue("--dusk-hold")) || 0;
+  const start = top + runway.offsetTop + runway.offsetHeight + Math.max(0, landing.offsetHeight - innerHeight) + hold;
   const end = document.getElementById("contact").getBoundingClientRect().top + scrollY;
   window.scrollTo({ top: start + (end - start) * value, behavior: "instant" });
 }, q);
