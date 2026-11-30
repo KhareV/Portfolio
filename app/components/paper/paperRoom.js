@@ -88,6 +88,14 @@ function wastebasket(matcap, light) {
   return bin;
 }
 
+// Document position from the layout chain, unaffected by transforms or a
+// pinned body. Stops below <body>, whose own offset a scroll lock can move.
+function layoutTop(element) {
+  let y = 0;
+  for (let node = element; node && node !== document.body; node = node.offsetParent) y += node.offsetTop;
+  return y;
+}
+
 export function mountRoom(root, hero, about, plate, assets, onLoss) {
   const { path, studio: studioImage, steel: steelImage, ink, aboutPrint } = assets;
   const renderer = new THREE.WebGLRenderer({
@@ -283,11 +291,14 @@ export function mountRoom(root, hero, about, plate, assets, onLoss) {
     root.style.height = Math.round(height * 1.75) + "px";
     sequence.style.setProperty("--paper-hero-height", heroHeight + "px");
     sequence.dataset.paperReady = "";
-    // Natural-flow anchors stay stable even while a page is projected.
-    start = root.getBoundingClientRect().top + window.scrollY - height;
+    // Natural-flow anchors stay stable even while a page is projected. Read
+    // them from layout, not from the viewport: while a reload restores its
+    // scroll position the page is briefly pinned short with its content
+    // shifted up, and viewport maths would start the fold hundreds of pixels
+    // early for the rest of the visit.
+    start = layoutTop(root) - height;
     aboutSlot.style.setProperty("--paper-about-height", about.offsetHeight + "px");
-    const aboutY = (aboutRun || aboutSlot).getBoundingClientRect().top;
-    travel = aboutY + window.scrollY - start;
+    travel = layoutTop(aboutRun || aboutSlot) - start;
     bin.position.x = -viewW * 0.345;
     shadow.position.x = bin.position.x - 0.22;
     studio.resize(viewW, viewH);
