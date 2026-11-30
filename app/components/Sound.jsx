@@ -42,7 +42,7 @@ const Sound = () => {
   const [isAudioEnabled, setIsAudioEnabled] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const hasShownModalRef = useRef(false);
-  const { isAppReady } = useLoadingContext();
+  const { isAppReady, introComplete } = useLoadingContext();
   const { isMobile } = useDeviceDetection();
 
   useEffect(() => {
@@ -79,7 +79,7 @@ const Sound = () => {
   }, [handleFirstUserInteraction]);
 
   useEffect(() => {
-    if (!isAppReady) return; // Wait for loading to complete
+    if (!isAppReady || !introComplete) return; // Wait for loading (and the intro) to complete
     if (hasShownModalRef.current) return; // Already shown modal this session
 
     let idleTaskId = null;
@@ -96,7 +96,7 @@ const Sound = () => {
       cancelIdleTask(idleTaskId);
       removeInteractionListeners();
     };
-  }, [isAppReady, removeInteractionListeners]);
+  }, [isAppReady, introComplete, removeInteractionListeners]);
 
   // Effect to handle audio when isPlaying changes
   useEffect(() => {

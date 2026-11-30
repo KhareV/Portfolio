@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { dismissConsentIfShown, mockGithub } from "./helpers.mjs";
 
 // Selected Work → Let's Talk: one reversible progress value drives the dusk,

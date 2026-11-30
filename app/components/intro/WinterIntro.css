@@ -1,0 +1,227 @@
+/* ==================== WINTER INTRO (preloader) ==================== */
+
+/* Zen Old Mincho Black, subset to the greeting's glyphs (3 KB, see
+   public/intro/PROVENANCE.md). Preloaded by the boot script in layout.jsx. */
+@font-face {
+  font-family: "WinterWelcome";
+  src: url("/intro/fonts/winter-welcome.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: block;
+}
+
+.winter-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+/* Parked behind the home page after the hand-off, ready to be walked back
+   into from the top of the page. */
+.winter-intro[data-phase="docked"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Visitors who get the lightweight variant (reduced motion, phones) and those
+   who followed a deep link (marked before the first paint by the script in
+   layout.jsx) never see the overlay. The device part mirrors
+   useRuntimePerformanceMode. */
+html[data-intro="skip"] .winter-intro {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce),
+  (pointer: coarse) and (max-width: 899px) {
+  .winter-intro {
+    display: none;
+  }
+}
+
+.winter-intro__scene,
+.winter-intro__canvas {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- loading screen: dusk sky, snow hills, snowfall, greeting ---------- */
+.winter-intro__curtain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      58% 42% at 80% 60%,
+      rgba(246, 216, 228, 0.55) 0%,
+      rgba(246, 216, 228, 0) 70%
+    ),
+    radial-gradient(
+      70% 50% at 18% 22%,
+      rgba(150, 156, 214, 0.35) 0%,
+      rgba(150, 156, 214, 0) 70%
+    ),
+    linear-gradient(
+      180deg,
+      #5d6086 0%,
+      #7c7e9f 28%,
+      #a5a3c1 52%,
+      #d0cbdf 68%,
+      #e9e6f1 100%
+    );
+  opacity: 1;
+  transition: opacity var(--winter-curtain-fade, 900ms) ease;
+}
+
+.winter-intro[data-phase="ready"] .winter-intro__curtain,
+.winter-intro[data-phase="docked"] .winter-intro__curtain {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.winter-curtain__hills,
+.winter-curtain__motion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.winter-curtain__loader {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(28px, 7vh, 64px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  animation: winter-loader-in 1.2s 0.4s ease both;
+}
+
+@keyframes winter-loader-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.winter-curtain__meter {
+  width: min(200px, 50vw);
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(52, 50, 79, 0.14);
+  overflow: hidden;
+}
+
+.winter-curtain__meter span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #3d44c4;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 300ms ease-out;
+}
+
+.winter-curtain__percent {
+  margin: 0;
+  font-family: "SiteDefault", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: #4a4868;
+}
+
+/* ---------- scroll hint (over the snow field, so ink rather than white) ---------- */
+.winter-intro__hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(28px, 6vh, 56px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  font-family: "SiteDefault", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #34324f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+
+.winter-intro[data-phase="ready"] .winter-intro__hint {
+  opacity: 1;
+  transition-delay: 500ms;
+}
+
+.winter-intro[data-phase="ready"] .winter-intro__hint[data-hidden="true"] {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.winter-intro__hint-line {
+  position: relative;
+  width: 1px;
+  height: 36px;
+  overflow: hidden;
+  background: rgba(52, 50, 79, 0.18);
+}
+
+.winter-intro__hint-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #34324f;
+  transform: translateY(-100%);
+  animation: winter-intro-cue 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes winter-intro-cue {
+  0% {
+    transform: translateY(-100%);
+  }
+  55% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+/* ---------- route progress ---------- */
+.winter-intro__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(32, 31, 52, 0.22);
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.winter-intro[data-phase="ready"] .winter-intro__progress {
+  opacity: 1;
+}
+
+.winter-intro__progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.92);
+  transform: scaleX(0);
+  transform-origin: left center;
+}

@@ -2,7 +2,7 @@
 
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import useHashNavigation from "../hooks/useHashNavigation";
-import LoadingSpinner from "./LoadingSpinner";
+import WinterIntro from "./intro/WinterIntro";
 import SceneBoundary from "./SceneBoundary";
 // Above-the-fold sections are imported directly (they were lazy chunks fetched
 // immediately anyway). Inside a Suspense boundary their streamed HTML was only
@@ -16,6 +16,7 @@ import { LoadingProvider, useLoadingContext } from "../contexts/LoadingContext";
 import useDeviceDetection from "../hooks/useDeviceDetection";
 import usePreloadResources from "../hooks/usePreloadResources";
 import useRuntimePerformanceMode from "../hooks/useRuntimePerformanceMode";
+import useIsClient from "../hooks/useIsClient";
 
 const loadPointer = () => import("./Pointer");
 
@@ -32,12 +33,28 @@ const Contact = lazy(loadContact);
 const Footer = lazy(loadFooter);
 const WorkExperience = lazy(loadWorkExperience);
 const Github = lazy(loadGithub);
-const TicketPass = lazy(() => import("./ticket/TicketPass"));
+const loadTicketPass = () => import("./ticket/TicketPass");
+const TicketPass = lazy(loadTicketPass);
 
 const loadSound = () => import("./Sound");
 
-const CocoonCanvas = lazy(() => import("./cocoon/CocoonCanvas"));
+const loadCocoonCanvas = () => import("./cocoon/CocoonCanvas");
+const CocoonCanvas = lazy(loadCocoonCanvas);
 const Sound = lazy(loadSound);
+
+// Section code, fetched as soon as the intro's loading screen is up so the
+// sections can mount underneath it without a network wait.
+const SECTION_LOADERS = [
+  loadPointer,
+  loadTicketPass,
+  loadAbout,
+  loadGithub,
+  loadSound,
+  loadContact,
+  loadWorkExperience,
+  loadCocoonCanvas,
+  loadFooter,
+];
 
 // Each lazily loaded section is isolated: a failed chunk or a render error in
 // one section must not unmount the rest of the portfolio.
@@ -95,7 +112,8 @@ const CriticalSections = React.memo(function CriticalSections() {
 
 const AppContent = () => {
   const isResourcesReady = usePreloadResources();
-  const { isAppReady } = useLoadingContext();
+  const { isAppReady, setIntroRevealed, setIntroComplete } = useLoadingContext();
+  const isClient = useIsClient();
   const { isMobile } = useDeviceDetection();
   const { disableHeavyVisuals } = useRuntimePerformanceMode();
   const [renderStage, setRenderStage] = useState(0);
@@ -106,9 +124,25 @@ const AppContent = () => {
   const [overlayDone, setOverlayDone] = useState(false);
   const [readinessTimedOut, setReadinessTimedOut] = useState(false);
   const handleOverlayComplete = useCallback(() => setOverlayDone(true), []);
+  const handleIntroReveal = useCallback(
+    () => setIntroRevealed(true),
+    [setIntroRevealed],
+  );
+  // While the intro's loading screen is up (drawn by a worker, so the page's
+  // main thread is free to work without it stuttering), the sections below the
+  // hero are fetched and mounted; the walk begins once the page has settled,
+  // so neither the walk nor the hand-off has mounting work in its frames.
+  const [introLoading, setIntroLoading] = useState(false);
+  const [homeSettled, setHomeSettled] = useState(false);
+  const handleIntroLoading = useCallback(() => {
+    SECTION_LOADERS.forEach((load) => {
+      load().catch(() => {});
+    });
+    setIntroLoading(true);
+  }, []);
 
   // Bounded fail-open: if a readiness signal never arrives (e.g. the hero
-  // chunk failed to load) the overlay must not cover the page forever.
+  // chunk failed to load) the intro must not keep its end closed forever.
   const isReadySignalled = isResourcesReady && isAppReady;
   useEffect(() => {
     if (isReadySignalled) return undefined;
@@ -122,6 +156,15 @@ const AppContent = () => {
     }
   }, [disableHeavyVisuals]);
 
+  // However the intro ended (walked through, skipped, failed, or never shown),
+  // the home page is showing now.
+  useEffect(() => {
+    if (overlayDone) {
+      setIntroRevealed(true);
+      setIntroComplete(true);
+    }
+  }, [overlayDone, setIntroRevealed, setIntroComplete]);
+
   // Deep links / early nav clicks to sections that mount in a later stage
   // advance staging immediately and land once the target geometry settles.
   const requestAllStages = useCallback(() => {
@@ -133,12 +176,47 @@ const AppContent = () => {
   const shouldRenderPointer = !disableHeavyVisuals;
   const shouldRenderSound = !disableHeavyVisuals;
   const shouldRenderCocoon = !isMobile && !disableHeavyVisuals;
-  const shouldShowLoadingOverlay = !disableHeavyVisuals && !overlayDone;
+  const shouldRenderIntro = !disableHeavyVisuals;
   const shouldRenderStageOne = renderStage >= 1;
   const shouldRenderStageTwo = renderStage >= 2;
   const shouldRenderStageThree = renderStage >= 3;
 
+  // Under the intro's loading screen: mount every stage now, one idle slot
+  // at a time, then report the page as settled.
   useEffect(() => {
+    if (!introLoading || overlayDone) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let taskId = null;
+    const steps = [
+      () => setRenderStage((current) => Math.max(current, 1)),
+      () => setRenderStage((current) => Math.max(current, 2)),
+      () => setRenderStage((current) => Math.max(current, 3)),
+      // one more quiet slot: the lazily loaded sections have mounted
+      () => setHomeSettled(true),
+    ];
+    const next = (index) => {
+      if (cancelled || index >= steps.length) return;
+      steps[index]();
+      taskId = runWhenIdle(() => next(index + 1), 1200);
+    };
+    next(0);
+
+    return () => {
+      cancelled = true;
+      cancelIdleTask(taskId);
+    };
+  }, [introLoading, overlayDone]);
+
+  // Without the intro (skipped, deep link, phones, reduced motion) the page
+  // stages its sections as before: on first interaction, or after a moment.
+  useEffect(() => {
+    if (!overlayDone) {
+      return undefined;
+    }
+
     let mounted = true;
     let activationFallbackTimerId = null;
     let stageTwoTimerId = null;
@@ -209,7 +287,7 @@ const AppContent = () => {
       window.clearTimeout(stageTwoTimerId);
       window.clearTimeout(stageThreeFallbackTimerId);
     };
-  }, []);
+  }, [overlayDone]);
 
   useEffect(() => {
     if (disableHeavyVisuals) {
@@ -399,10 +477,17 @@ const AppContent = () => {
 
   return (
     <>
-      {shouldShowLoadingOverlay && (
-        <LoadingSpinner
-          shouldHide={isFullyLoaded}
-          onLoadComplete={handleOverlayComplete}
+      {/* Stays mounted after the hand-off: the walk can be reversed from the
+          top of the page. It renders nothing once skipped. */}
+      {shouldRenderIntro && (
+        <WinterIntro
+          // Decided on the client only: the server cannot know the device.
+          enabled={isClient && !disableHeavyVisuals}
+          homeReady={isFullyLoaded}
+          homeSettled={homeSettled}
+          onLoadingStart={handleIntroLoading}
+          onReveal={handleIntroReveal}
+          onComplete={handleOverlayComplete}
         />
       )}
 

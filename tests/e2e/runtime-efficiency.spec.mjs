@@ -1,5 +1,5 @@
 // P-07/P-08/P-16/P-18: no offscreen rendering, no leaked contexts, no detached playing videos, idle settles.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub, dismissConsentIfShown, scrollToId, DRAW_COUNTER, offscreenDrawsDuring } from "./helpers.mjs";
 
 test.beforeEach(async ({ context }) => {

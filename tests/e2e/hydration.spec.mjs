@@ -1,5 +1,5 @@
 // P-05/P-13: no hydration errors for full, phone, reduced-motion visitors; no automation special-casing.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub, IPHONE_UA } from "./helpers.mjs";
 
 const modes = {

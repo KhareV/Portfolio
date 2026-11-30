@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures.mjs";
 import { mockGithub, dismissConsentIfShown } from "./helpers.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
