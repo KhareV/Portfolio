@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { createBufferParking } from '../lib/bufferParking';
 
 import './Lanyard.css';
 
@@ -1098,10 +1099,13 @@ const Lanyard = ({
       clampGroup.position.copy(hang);
     };
 
+    // Assigned once the observers exist (see below); render may run before.
+    let parking = null;
     const render = () => {
       cardGroup.position.copy(sim.body.position);
       cardGroup.quaternion.copy(sim.body.quaternion);
       updateBand();
+      parking?.restore();
       renderer.render(scene, camera);
     };
 
@@ -1263,6 +1267,9 @@ const Lanyard = ({
       if (visible) start();
     });
     intersectionObserver.observe(container);
+    // Far from About its drawing buffers are released; on the way back a frame
+    // is drawn while it is still off-screen, so it arrives complete.
+    parking = createBufferParking(canvas, container, { onRestore: render });
     const onVisibility = () => {
       if (!document.hidden) start();
     };
@@ -1277,6 +1284,7 @@ const Lanyard = ({
       applyRef.current = null;
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
+      parking.dispose();
       document.removeEventListener('visibilitychange', onVisibility);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);

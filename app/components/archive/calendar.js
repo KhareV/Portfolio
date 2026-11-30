@@ -1,6 +1,17 @@
 export const inks = ["#345c43", "#528656", "#79ab60", "#abce70", "#d5ee8b"];
-export const dateText = (date, options = {day:"numeric", month:"short", year:"numeric"}) =>
-  new Intl.DateTimeFormat("en-GB", {...options, timeZone:"UTC"}).format(new Date(date));
+// One formatter per set of options: building an Intl.DateTimeFormat costs far
+// more than formatting with one, and the plate labels every day it shows.
+const formatters = new Map();
+const DAY = {day:"numeric", month:"short", year:"numeric"};
+export const dateText = (date, options = DAY) => {
+  const key = JSON.stringify(options);
+  let format = formatters.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", {...options, timeZone:"UTC"});
+    formatters.set(key, format);
+  }
+  return format.format(new Date(date));
+};
 
 export function calendarLayout(days, width, height, page = 0) {
   const offset = new Date(days[0][0]).getUTCDay();

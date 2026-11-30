@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { calendarLayout, dateText, inks, paintCalendar } from "./calendar";
 
@@ -8,18 +8,38 @@ export default function CalendarPlate({days, onArtwork, selected, onSelect}) {
   const buttons = useRef(null);
   const [page,setPage] = useState(0);
   const [art,setArt] = useState(null);
+  // The artwork also travels as an image URL (the flat plate behind the 3D
+  // desk, the Activity loupe). Encoded off the main thread: a 3072px PNG
+  // through toDataURL blocked it for ~30 ms (Chrome) to ~95 ms (Safari).
+  // Until the new image is ready the previous one stays.
+  const shown = useRef({url:null,seq:0});
+  useEffect(()=>()=>{if(shown.current.url)URL.revokeObjectURL(shown.current.url)},[]);
   useLayoutEffect(()=>{
+    let alive=true, drawn="";
     function measure(){
       const {clientWidth:w,clientHeight:h}=plate.current;
-      if(!w || !h) return;
+      // A ResizeObserver reports the size it starts with: no second drawing.
+      if(!w || !h || drawn===w+"x"+h) return;
+      drawn=w+"x"+h;
       const layout=calendarLayout(days,w,h,page);
       const canvas=paintCalendar(layout);
-      const next={layout,canvas,url:canvas.toDataURL()};
+      const next={layout,canvas,url:shown.current.url};
       setArt(next);onArtwork(next);
       onSelect(prev=>layout.cells.find(c=>c.date===prev?.date) || layout.anchor);
+      const seq=++shown.current.seq;
+      canvas.toBlob(blob=>{
+        if(!alive || !blob || seq!==shown.current.seq) return;
+        const previous=shown.current.url;
+        shown.current.url=URL.createObjectURL(blob);
+        const ready={...next,url:shown.current.url};
+        setArt(ready);onArtwork(ready);
+        // once the new image has replaced it on screen
+        if(previous)setTimeout(()=>URL.revokeObjectURL(previous),2000);
+      });
     }
     measure();
-    const r=new ResizeObserver(measure);r.observe(plate.current);return ()=>r.disconnect();
+    const r=new ResizeObserver(measure);r.observe(plate.current);
+    return ()=>{alive=false;r.disconnect()};
   },[days,page,onArtwork,onSelect]);
 
   const inspect=(cell)=>onSelect(cell);
@@ -34,7 +54,7 @@ export default function CalendarPlate({days, onArtwork, selected, onSelect}) {
   return <div className="archive-plate-wrap">
     <div className="ticket-slot" aria-hidden="true"/>
     <div className="archive-plate" ref={plate} aria-label="Daily GitHub contributions">
-      <div className="plate-fallback" style={{backgroundImage:art && 'url('+art.url+')'}}>
+      <div className="plate-fallback" style={{backgroundImage:art?.url && 'url('+art.url+')'}}>
         {[0,1,2,3].map(i=><i key={i}/>)}
       </div>
       <div className="day-buttons" ref={buttons} role="group" aria-label="Contribution dates. Use the arrow keys to inspect adjacent dates." onKeyDown={keyboard}>

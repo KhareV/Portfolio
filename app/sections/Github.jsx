@@ -21,7 +21,9 @@ export default function Github(){
   const data=useGithubData(repoSnapshot);
   const archive=data.user ? data : {...repoSnapshot,username:data.username};
   const commit=useCallback(i=>{activeRef.current=i;setActive(i)},[]);
-  const onArtwork=useCallback(next=>{artwork.current=next;setArt(next);controller.current?.setCalendar(next)},[]);
+  // The desk re-uploads its texture only for a new drawing, not when the same
+  // drawing's image URL arrives.
+  const onArtwork=useCallback(next=>{const fresh=artwork.current?.canvas!==next.canvas;artwork.current=next;setArt(next);if(fresh)controller.current?.setCalendar(next)},[]);
   useEffect(()=>{
     const abort=new AbortController();
     const key="kharev-contribution-calendar";
