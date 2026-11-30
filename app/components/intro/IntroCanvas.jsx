@@ -331,11 +331,20 @@ function IntroScene({ driver, skyFaces, onWarm, onStreamProgress, onReady }) {
 // the textures to the GPU is the last stretch.
 const DOWNLOAD_SHARE = 85;
 
+// drei's `progress` restarts from 0 whenever a new batch of files starts
+// after the previous one finished (the models, then the textures they
+// reference), which sent the loading meter from 72% back to 0%. three.js's
+// own counts are cumulative: report loaded / total, and never go backwards
+// when newly discovered files grow the total.
 function ProgressReporter({ onProgress }) {
-  const progress = useProgress((state) => state.progress);
+  const loaded = useProgress((state) => state.loaded);
+  const total = useProgress((state) => state.total);
+  const peak = useRef(0);
   useEffect(() => {
-    onProgress(progress);
-  }, [onProgress, progress]);
+    if (!total) return;
+    peak.current = Math.max(peak.current, (loaded / total) * 100);
+    onProgress(peak.current);
+  }, [onProgress, loaded, total]);
   return null;
 }
 
