@@ -61,6 +61,20 @@
   background: radial-gradient(closest-side, #1c2a2238, #0000);
 }
 
+.work-avatar-scene,
+.work-avatar-poster {
+  position: absolute;
+  inset: 0;
+  transition: opacity 280ms ease-in-out;
+}
+.work-avatar-poster {
+  pointer-events: none;
+  background: url("/models/human/developer-idle.webp") center / auto 100% no-repeat;
+}
+.work-avatar-scene,
+.work-avatar-scene[data-ready] + .work-avatar-poster { opacity: 0; }
+.work-avatar-scene[data-ready] { opacity: 1; }
+
 .work-content { position: relative; }
 .work-ledger { display: grid; gap: 4px; }
 
@@ -144,5 +158,6 @@
   .work-entry_note { font-size: 14.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .work-avatar-scene, .work-avatar-poster,
   .work-content_logo, .work-content_container, .work-content_bar, .work-entry_note { transition: none; }
 }
