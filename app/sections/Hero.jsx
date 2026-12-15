@@ -9,7 +9,7 @@ import React, {
   Suspense,
   lazy,
 } from "react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import NextImage from "next/image";
 
 const loadChatBox = () => import("../components/Chatbox.jsx");
@@ -112,7 +112,7 @@ const Hero = () => {
   const latestPhaseRef = useRef(dayPhase);
   const { setHeroReady, setModelsReady, introRevealed } = useLoadingContext();
   // The typing intro plays once the heading is in view and the home page is
-  // actually showing (not still under the winter intro).
+  // actually showing (not still under the Chamber intro).
   const shouldStartTyping = isHeadingInView && introRevealed;
   // Day-phase plates and the IST clock depend on the visitor's clock, so they
   // are rendered only on the client (never baked into the static HTML).

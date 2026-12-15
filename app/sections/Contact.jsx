@@ -3,7 +3,7 @@
 import emailjs from "@emailjs/browser";
 import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence, useInView } from "framer-motion";
+import { motion, AnimatePresence, useInView } from "motion/react";
 import {
   Send,
   Mail,
