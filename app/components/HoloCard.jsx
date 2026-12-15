@@ -1,11 +1,11 @@
 'use client';
 
-// HoloCard from React Bits (https://reactbits.dev), JavaScript + CSS variant, unmodified.
-// It syncs props into refs during render and draws plain <img> faces under its WebGL
-// canvas by design; keep it as published rather than diverge from upstream.
+// Adapted from React Bits HoloCard (https://reactbits.dev).
+// It syncs props into refs and draws plain <img> faces under its WebGL canvas.
 /* eslint-disable react-hooks/refs, @next/next/no-img-element */
 
 import { useEffect, useRef, useState } from 'react';
+import { textureImage } from '../lib/textureImage';
 
 import './HoloCard.css';
 
@@ -563,22 +563,26 @@ export default function HoloCard({
       wake();
     };
 
+    let loadId = 0;
     loadRef.current = src => {
+      const id = ++loadId;
       textureReady = false;
       setReady(false);
       if (!src) return;
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.decoding = 'async';
-      img.onload = () => {
-        if (!alive) return;
+      img.onload = async () => {
+        if (!alive || id !== loadId) return;
         if (img.naturalWidth && img.naturalHeight) setRatio(img.naturalWidth / img.naturalHeight);
         if (!gl || !program) return;
+        const source = await textureImage(img, false);
         try {
+          if (!alive || id !== loadId) return;
           gl.bindTexture(gl.TEXTURE_2D, texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
           gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
           gl.generateMipmap(gl.TEXTURE_2D);
           textureReady = true;
           setReady(true);
@@ -586,6 +590,8 @@ export default function HoloCard({
           wake();
         } catch {
           textureReady = false;
+        } finally {
+          source.close?.();
         }
       };
       img.src = src;

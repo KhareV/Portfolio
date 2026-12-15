@@ -1,3 +1,14 @@
+/* These values project the entire page into the LCD. Its descendants never
+   read them, so keep animation updates on the compositor wrapper. */
+@property --chamber-view {
+  syntax: "*";
+  inherits: false;
+}
+@property --chamber-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
 .chamber {
   display: none;
 }
