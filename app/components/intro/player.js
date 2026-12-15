@@ -1002,8 +1002,6 @@ void main(){
       "title.webp",
       "pressStart.png",
       "friends.webp",
-      "poses.webp",
-      "duelist.webp",
       "jaw.webp",
       "2.webp",
       "6.webp",
