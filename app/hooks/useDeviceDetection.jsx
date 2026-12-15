@@ -1,102 +1,35 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 
-const useDeviceDetection = () => {
-  const [deviceInfo, setDeviceInfo] = useState({
-    isMobile: false,
-    isTablet: false,
-    isDesktop: false,
-    userAgent: "",
-    screenWidth: 0,
-    screenHeight: 0,
-    touchSupport: false,
-  });
+// All consumers use the mobile breakpoint. Subscribe to crossings only,
+// so resizing within a breakpoint doesn't re-render the entire app shell.
+const DESKTOP = Object.freeze({ isMobile: false });
+const MOBILE = Object.freeze({ isMobile: true });
+const getServerSnapshot = () => DESKTOP;
+let mobileQuery;
+let phone;
+let touch;
 
-  useEffect(() => {
-    const detectDevice = () => {
-      const userAgent = navigator.userAgent.toLowerCase();
-      const screenWidth = window.innerWidth;
-      const screenHeight = window.innerHeight;
-      const touchSupport =
-        "ontouchstart" in window || navigator.maxTouchPoints > 0;
+function getSnapshot() {
+  if (!mobileQuery) {
+    const ua = navigator.userAgent;
+    const mobile = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua);
+    const tablet = /ipad|android(?!.*mobile)|tablet/i.test(ua);
+    phone = mobile && !tablet;
+    touch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+    mobileQuery = window.matchMedia("(max-width: 768px)");
+  }
+  return phone || (touch && mobileQuery.matches) ? MOBILE : DESKTOP;
+}
 
-      // Mobile device patterns
-      const mobilePatterns = [
-        /android/,
-        /webos/,
-        /iphone/,
-        /ipad/,
-        /ipod/,
-        /blackberry/,
-        /iemobile/,
-        /opera mini/,
-        /mobile/,
-      ];
+function subscribe(onChange) {
+  getSnapshot();
+  if (phone || !touch) return () => {};
+  mobileQuery.addEventListener("change", onChange);
+  return () => mobileQuery.removeEventListener("change", onChange);
+}
 
-      // Tablet specific patterns
-      const tabletPatterns = [/ipad/, /android(?!.*mobile)/, /tablet/];
-
-      const isMobileUA = mobilePatterns.some((pattern) =>
-        pattern.test(userAgent)
-      );
-      const isTabletUA = tabletPatterns.some((pattern) =>
-        pattern.test(userAgent)
-      );
-
-      // Screen size based detection
-      const isMobileScreen = screenWidth <= 768;
-      const isTabletScreen = screenWidth > 768 && screenWidth <= 1024;
-      const isDesktopScreen = screenWidth > 1024;
-
-      // Combine user agent and screen size detection
-      const isMobile =
-        (isMobileUA && !isTabletUA) || (isMobileScreen && touchSupport);
-      const isTablet =
-        isTabletUA || (isTabletScreen && touchSupport && !isMobileUA);
-      const isDesktop = !isMobile && !isTablet && isDesktopScreen;
-
-      const next = {
-        isMobile,
-        isTablet,
-        isDesktop,
-        userAgent,
-        screenWidth,
-        screenHeight,
-        touchSupport,
-      };
-
-      // Keep the same object when nothing changed so consumers don't re-render.
-      setDeviceInfo((prev) =>
-        Object.keys(next).every((key) => prev[key] === next[key]) ? prev : next,
-      );
-    };
-
-    // Initial detection
-    detectDevice();
-
-    // Listen for resize events
-    const handleResize = () => {
-      detectDevice();
-    };
-
-    window.addEventListener("resize", handleResize);
-
-    // Listen for orientation change (mobile specific)
-    const handleOrientationChange = () => {
-      setTimeout(detectDevice, 100); // Small delay to get accurate dimensions
-    };
-
-    window.addEventListener("orientationchange", handleOrientationChange);
-
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      window.removeEventListener("orientationchange", handleOrientationChange);
-    };
-  }, []);
-
-  return deviceInfo;
-};
-
-export default useDeviceDetection;
-
+export default function useDeviceDetection() {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}

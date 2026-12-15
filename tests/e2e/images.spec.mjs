@@ -51,6 +51,10 @@ test("idle preload fetches optimised logo variants only, not raw PNGs or retired
     if (/spotlight\d|\/models\/computer\.glb/.test(u)) retired.push(u);
   });
   await page.goto("/");
+  // Timeline assets should wait until the visitor actually enters the site.
+  await expect(page.locator('.chamber[data-phase="ready"] #stage')).toBeVisible();
+  expect(optimised).toHaveLength(0);
+  await page.keyboard.press("Escape");
   await page.waitForTimeout(6000);
   expect(raw, raw.join("\n")).toEqual([]);
   expect(retired, retired.join("\n")).toEqual([]);

@@ -4,11 +4,11 @@ import Image from "next/image";
 import { memo, useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { getCurrentDayPhase } from "../lib/dayPhase";
-import morning from "../../public/newimages/morningfoot.png";
-import afternoon from "../../public/newimages/afternoonfoot.png";
-import evening from "../../public/newimages/nightfoot.png";
-import night from "../../public/newimages/footer-4.png";
-import farewellSticker from "../../public/newimages/sayonara-wave.webp";
+import morning from "./footer/morningfoot.webp";
+import afternoon from "./footer/afternoonfoot.webp";
+import evening from "./footer/nightfoot.webp";
+import night from "./footer/footer-4.webp";
+import farewellSticker from "./footer/sayonara-wave.webp";
 import "./Footer.css";
 
 const LANDSCAPES = { morning, afternoon, evening, night };
@@ -83,7 +83,9 @@ function Footer() {
           </a>
         </div>
         <div className="footer-baseline">
-          <small>© 2024 Vedant Khare. All rights reserved.</small>
+          <small>© 2024 Vedant Khare. All rights reserved.{" "}
+            <a href="/chamber/credits.txt" target="_blank" rel="noreferrer">Intro credits</a>
+          </small>
           <a href="https://github.com/KhareV" target="_blank" rel="noopener noreferrer"
             aria-label="Visit GitHub profile">
             GitHub <ArrowUpRight aria-hidden="true" />

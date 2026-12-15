@@ -8,8 +8,8 @@ const SETTLE_FRAMES = 3;
 const DRIFT_TOLERANCE_PX = 4;
 const CORRECTION_WINDOW_MS = 2500;
 const USER_SCROLL_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"];
-// Sections that mount in later render stages. Unknown hashes are left alone.
-const STAGED_SECTION_IDS = new Set(["about", "github", "projects", "contact", "work", "footer"]);
+// Known section anchors. The sticky hero also needs a stable history target.
+const SECTION_IDS = new Set(["hero", "about", "github", "projects", "contact", "work", "footer"]);
 
 const decodeHash = (hash) => {
   if (!hash || hash.length < 2) return null;
@@ -130,7 +130,7 @@ export default function useHashNavigation({ lenisRef, onTargetMissing }) {
     };
 
     const handle = (id, opts) => {
-      if (!id || !STAGED_SECTION_IDS.has(id)) return;
+      if (!id || !SECTION_IDS.has(id)) return;
       if (!document.getElementById(id)) {
         onTargetMissing?.();
         navigate(id, opts);
@@ -151,41 +151,47 @@ export default function useHashNavigation({ lenisRef, onTargetMissing }) {
       const anchor = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
       if (!anchor) return;
       const id = decodeHash(anchor.getAttribute("href"));
-      if (((id === "hero" || id === "about") && document.documentElement.classList.contains("paper-in-view")) ||
-          ((id === "work" || id === "contact") && document.querySelector(".poke-bridge[data-ready]"))) {
-        const section = document.getElementById(id);
-        if (section) {
-          // The anchor is temporarily projected onto the paper. Target the
-          // stable document position and avoid a second Lenis anchor request.
-          event.preventDefault();
-          event.stopPropagation();
-          if (window.location.hash !== `#${id}`) window.history.pushState(null, "", `#${id}`);
-          scrollToTop(targetTop(section), true);
-          return;
-        }
-      }
-      if (!id || !STAGED_SECTION_IDS.has(id) || document.getElementById(id)) return; // existing/unknown targets: unchanged behaviour
+      if (!SECTION_IDS.has(id)) return;
+      const section = document.getElementById(id);
+      // Even after leaving the fold, the sticky hero's DOM bounds point
+      // into the animation. Home must always target its wrapper instead.
+      const projected = id === "hero" ||
+        (id === "about" && document.documentElement.classList.contains("paper-in-view")) ||
+        id === "work" || id === "contact";
+      if (section && !projected) return;
       event.preventDefault();
+      event.stopPropagation();
       if (window.location.hash !== `#${id}`) {
         window.history.pushState(null, "", `#${id}`);
       }
-      handle(id, { smooth: true });
+      if (!section) handle(id, { smooth: true });
+      else if ((id === "work" || id === "contact") && !section.closest(".poke-bridge[data-ready]")) {
+        // The bridge may insert scroll distance while the first jump runs.
+        navigate(id, { smooth: true });
+      } else {
+        stop();
+        scrollToTop(targetTop(section), true);
+      }
     };
 
-    // 3) back/forward and manual hash changes to not-yet-mounted targets
+    // 3) History restoration can race a previous anchor correction or
+    // restore coordinates from before a scroll scene expanded. Retarget the
+    // new fragment even when its element is already present.
     const onHashChange = () => {
       const id = decodeHash(window.location.hash);
-      if (id && !document.getElementById(id)) handle(id, { smooth: false });
+      stop();
+      handle(id, { smooth: false, forceTracking: true });
     };
 
-    document.addEventListener("click", onClick, true);
+    // Let the menu close first, then intercept before Lenis on window.
+    document.addEventListener("click", onClick);
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
 
     return () => {
       generation++;
       stop();
-      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("click", onClick);
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("popstate", onHashChange);
     };
