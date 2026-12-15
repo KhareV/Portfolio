@@ -1,9 +1,10 @@
 'use client';
 
-// DitherVeil from React Bits (https://reactbits.dev), JavaScript + CSS variant, unmodified.
+// Adapted from React Bits DitherVeil (https://reactbits.dev).
 
 import { useEffect, useRef } from 'react';
 import { Renderer, Program, Mesh, Triangle, Texture, RenderTarget } from 'ogl';
+import { textureImage } from '../lib/textureImage';
 
 import './DitherVeil.css';
 
@@ -744,16 +745,31 @@ const DitherVeil = ({
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
-    img.onload = () => {
-      image = img;
-      imageTexture.image = img;
+    img.onload = async () => {
+      const source = await textureImage(img, imageTexture.flipY);
+      // Decoding, sampling the edge colour and the first diffusion pass (in
+      // the next draw) each take ~10 ms: give each a frame of its own. The
+      // picture, its matte and the reveal still arrive together, as before.
+      const nextFrame = () => new Promise(requestAnimationFrame);
+      await nextFrame();
+      let edge = null;
       try {
-        if (samplerContext) {
-          const edge = measureEdge(samplerContext, img);
-          viewUniforms.uMatte.value = edge.matte;
-          viewUniforms.uKey.value = edge.plain ? 1 : 0;
-        }
+        if (img.onload && samplerContext) edge = measureEdge(samplerContext, img);
       } catch {}
+      await nextFrame();
+      if (!img.onload) {
+        source.close?.();
+        return;
+      }
+      if (edge) {
+        viewUniforms.uMatte.value = edge.matte;
+        viewUniforms.uKey.value = edge.plain ? 1 : 0;
+      }
+      image = img;
+      imageTexture.image = source;
+      // OGL would otherwise upload it during the next visible draw.
+      imageTexture.update();
+      source.close?.();
       introStart = performance.now();
       wake();
     };

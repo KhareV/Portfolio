@@ -8,6 +8,8 @@ import {prepareFloppy,floppyFactory} from "./floppy";
 import {createDusk} from "./dusk";
 import {jumpTo} from "../../lib/scrollOwner";
 import {createBufferParking} from "../../lib/bufferParking";
+import {bakeEnvironment} from "../../lib/pmrem";
+import {collectSceneTextures,warmTextures} from "../../lib/textureStreamer";
 import {DRACO_DECODER_PATH} from "../../lib/assetPaths.js";
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -86,19 +88,28 @@ export async function createDesk(root,projects,initial,commit,fail){
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
   renderer.setClearColor(0,0);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
   renderer.domElement.style.cssText="display:block;width:100%;height:100%";
+  // Keep context creation, environment baking and mesh construction in
+  // separate frames while the previous section is still moving.
+  await new Promise(requestAnimationFrame);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,2,10000);
-  const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pmrem.fromScene(room,.025);
-  scene.environment=env.texture;scene.environmentIntensity=.51;room.dispose();pmrem.dispose();
+  const room=new RoomEnvironment();let env;
+  try{env=await bakeEnvironment(renderer,room,.025)}catch(error){renderer.dispose();throw error}finally{room.dispose()}
+  scene.environment=env.texture;scene.environmentIntensity=.51;
+  await new Promise(requestAnimationFrame);
   const hemi=new T.HemisphereLight(0xfff6dc,0x71695a,1.02);scene.add(hemi);
   const key=new T.DirectionalLight(0xffebce,1.82);key.position.set(-4,6,5);scene.add(key);
   const fill=new T.DirectionalLight(0xdde9e5,.32);fill.position.set(5,1,2);scene.add(fill);
   const keyDay=new T.Color(0xffebce),keyDusk=new T.Color(0xff9c58);
   const hardware=sheetHardware(),glass=makeGlass(),u=glass.uniforms,crt=makeComputer();
   const ledGreen=crt.led.material.color.clone(),ledGlow=crt.led.material.emissive.clone(),amber=new T.Color('#ffb648');
-  scene.add(hardware.group,glass.group,crt.body);
+  scene.add(hardware.group,glass.group);
   const wide=shadowTexture(true),tight=shadowTexture(false);
   const contact=shadow(scene,tight),cast=shadow(scene,wide),bounce=shadow(scene,wide);
   bounce.material.map=wide.clone();bounce.material.map.needsUpdate=true;bounce.material.color.set('#94f76d');bounce.material.blending=T.AdditiveBlending;
+  // The calendar is rendered with the monitor (and its two point lights)
+  // hidden. Start linking this lighting variant while the models download.
+  const linking=[renderer.compileAsync(scene,camera)];
+  scene.add(crt.body);
   const floorContact=shadow(crt.body,tight),floorCast=shadow(crt.body,wide);
   floorContact.rotation.x=floorCast.rotation.x=-Math.PI/2;
   floorContact.position.set(.02,-2.124,-.64);floorContact.scale.set(5.73,3.12,1);
@@ -134,6 +145,14 @@ export async function createDesk(root,projects,initial,commit,fail){
 
   const dusk=await createDusk({renderer,scene,crt,glass,small:small0,lampModel});
   if(dusk.lamp)lampShadow.visible=true;
+  // Link the monitor and disk materials before the zoom brings them on screen,
+  // and the void's, which appears once the monitor and its lights have gone.
+  // The first paint then never waits on the GPU driver.
+  linking.push(renderer.compileAsync(scene,camera));
+  crt.body.visible=false;
+  linking.push(dusk.compileVoid(camera));
+  await Promise.all(linking);
+  const stopWarming=warmTextures(renderer,[captures[initial],...collectSceneTextures(scene)]);
   const host=document.createElement('div');host.className='dusk-host';host.hidden=true;document.body.append(host);
   let hosted=false;
   function hostCanvas(on){
@@ -142,7 +161,7 @@ export async function createDesk(root,projects,initial,commit,fail){
   }
 
   let shownQ=-1,active=initial,swap=null,art=null,layout=null,frame=0,near=false,disposed=false,styled=false;
-  let observer,sizes,calendarTexture,parking;
+  let observer,sizes,calendarTexture,parking,calendarFrame;
   // A frame only changes with scroll inside the desk's run, during the dusk,
   // or when a disk, the calendar or the size changes. Everything else (the
   // pass from About, which keeps the desk at rest while it scrolls) would
@@ -154,8 +173,10 @@ export async function createDesk(root,projects,initial,commit,fail){
   function setCapture(i){u.capture.value=captures[i];u.projectAspect.value=captures[i].image.width/captures[i].image.height}
   setCapture(active);
   function setCalendar(value){
+    cancelAnimationFrame(calendarFrame);
     art=value;calendarTexture?.dispose();calendarTexture=new T.CanvasTexture(value.canvas);calendarTexture.anisotropy=4;
     u.history.value=calendarTexture;
+    if(!near)calendarFrame=requestAnimationFrame(()=>renderer.initTexture(calendarTexture));
     const {width,height,anchor:c}=value.layout;
     u.anchor.value.set((c.x+c.w*.43)/width,1-(c.y+c.h*.43)/height);
     u.sheetSize.value.set(width,height);u.cell.value.set(c.w/width,c.h/height);hardware.resize(width,height);invalidate();
@@ -425,6 +446,8 @@ export async function createDesk(root,projects,initial,commit,fail){
     window.addEventListener('scroll',schedule,{passive:true});document.addEventListener('visibilitychange',schedule);
   }
   function dispose(){
+    stopWarming();
+    cancelAnimationFrame(calendarFrame);
     disposed=true;cancelAnimationFrame(frame);observer?.disconnect();sizes?.disconnect();parking?.dispose();
     if(swap)settle(swap.to);
     park();unstyle();host.remove();

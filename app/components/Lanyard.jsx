@@ -1,12 +1,14 @@
 'use client';
 
-// Lanyard from React Bits (https://reactbits.dev), JavaScript + CSS variant, unmodified.
-// It syncs props into a ref during render by design; keep it as published.
+// Adapted from React Bits Lanyard (https://reactbits.dev).
+// It syncs props into a ref during render by design.
 /* eslint-disable react-hooks/refs */
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { createBufferParking } from '../lib/bufferParking';
+import { bakeEnvironment } from '../lib/pmrem';
+import { warmTextures } from '../lib/textureStreamer';
 
 import './Lanyard.css';
 
@@ -300,7 +302,8 @@ const buildBandGeometry = count => {
   return geometry;
 };
 
-const buildEnvironment = renderer => {
+// Studio panels the card reflects; baked into an environment map once.
+const buildEnvironmentScene = () => {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0.035, 0.035, 0.04);
   const geometry = new THREE.PlaneGeometry(1, 1);
@@ -326,12 +329,13 @@ const buildEnvironment = renderer => {
   panel(1.4, [0, 6, -6], [12, 4]);
   panel(0.5, [0, -7, 1], [16, 6]);
   panel(0.9, [8, 0, -2], [4, 10]);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const target = pmrem.fromScene(scene, 0.035);
-  pmrem.dispose();
-  geometry.dispose();
-  materials.forEach(material => material.dispose());
-  return target;
+  return {
+    scene,
+    dispose() {
+      geometry.dispose();
+      materials.forEach(material => material.dispose());
+    }
+  };
 };
 
 const makeCanvasTexture = (canvas, anisotropy) => {
@@ -357,11 +361,13 @@ const buildGrainTexture = () => {
     }
     return (sum / 9) * 1.6;
   };
+  // Adjacent normals share the same filtered heights.
+  const heights = Float64Array.from(field, (_, i) => height(i % size, Math.floor(i / size)));
   const image = ctx.createImageData(size, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const nx = height((x - 1 + size) % size, y) - height((x + 1) % size, y);
-      const ny = height(x, (y - 1 + size) % size) - height(x, (y + 1) % size);
+      const nx = heights[y * size + (x - 1 + size) % size] - heights[y * size + (x + 1) % size];
+      const ny = heights[((y - 1 + size) % size) * size + x] - heights[((y + 1) % size) * size + x];
       const length = Math.hypot(nx, ny, 1);
       const i = (y * size + x) * 4;
       image.data[i] = ((nx / length) * 0.5 + 0.5) * 255;
@@ -398,11 +404,12 @@ const buildWeaveTexture = () => {
     const weft = profile(fv) * (0.55 + 0.45 * Math.cos(fu * Math.PI * (lift ? 0.6 : 1)));
     return (lift ? Math.max(warp, weft * 0.7) : Math.max(weft, warp * 0.7)) + fiber[py * size + px] * 0.08;
   };
+  const heights = Float64Array.from(fiber, (_, i) => height(i % size, Math.floor(i / size)));
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const nx = (height(x - 1, y) - height(x + 1, y)) * 1.6;
-      const ny = (height(x, y - 1) - height(x, y + 1)) * 1.6;
+      const nx = (heights[y * size + (x - 1 + size) % size] - heights[y * size + (x + 1) % size]) * 1.6;
+      const ny = (heights[((y - 1 + size) % size) * size + x] - heights[((y + 1) % size) * size + x]) * 1.6;
       const length = Math.hypot(nx, ny, 1);
       const i = (y * size + x) * 4;
       data[i] = ((nx / length) * 0.5 + 0.5) * 255;
@@ -782,8 +789,9 @@ const Lanyard = ({
 
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const scene = new THREE.Scene();
-    const environment = buildEnvironment(renderer);
-    scene.environment = environment.texture;
+    // Baked, and the card's programs linked, before the first draw (below).
+    let environment = null;
+    let ready = false;
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
     keyLight.position.set(-2.5, 4, 6);
@@ -1102,6 +1110,7 @@ const Lanyard = ({
     // Assigned once the observers exist (see below); render may run before.
     let parking = null;
     const render = () => {
+      if (!ready) return;
       cardGroup.position.copy(sim.body.position);
       cardGroup.quaternion.copy(sim.body.quaternion);
       updateBand();
@@ -1155,7 +1164,7 @@ const Lanyard = ({
     };
 
     const start = () => {
-      if (raf || !visible || !alive) return;
+      if (raf || !visible || !alive || !ready) return;
       sim.calm = 0;
       last = performance.now();
       raf = requestAnimationFrame(tick);
@@ -1251,10 +1260,17 @@ const Lanyard = ({
     canvas.addEventListener('lostpointercapture', onPointerUp);
     canvas.addEventListener('touchstart', onTouchStart, { passive: false });
 
+    let sized = false;
     const resize = () => {
-      view.width = Math.max(1, container.clientWidth);
-      view.height = Math.max(1, container.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const width = Math.max(1, container.clientWidth);
+      const height = Math.max(1, container.clientHeight);
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      // A ResizeObserver reports the size it starts with: no second setup.
+      if (sized && width === view.width && height === view.height && ratio === renderer.getPixelRatio()) return;
+      sized = true;
+      view.width = width;
+      view.height = height;
+      renderer.setPixelRatio(ratio);
       renderer.setSize(view.width, view.height, false);
       apply();
       render();
@@ -1275,12 +1291,45 @@ const Lanyard = ({
     };
     document.addEventListener('visibilitychange', onVisibility);
 
-    applyRef.current = apply;
-    resize();
+    // Mounted ahead of view: spend that lead-in baking the environment and
+    // linking the programs off the main thread, so neither stalls the scroll.
+    // The simulation (and the card's drop-in) starts with the first frame.
+    // The ResizeObserver sizes the card next frame (geometry, faces); the bake
+    // starts in that frame too, so neither shares a task with this setup.
+    let stopWarming = null;
+    const studio = buildEnvironmentScene();
+    const prepare = () => bakeEnvironment(renderer, studio.scene, 0.035)
+      .then(async target => {
+        if (!alive) return target.dispose();
+        environment = target;
+        scene.environment = target.texture;
+        if (!sized) resize();
+        await renderer.compileAsync(scene, camera);
+        if (!alive) return;
+        stopWarming = warmTextures(renderer, [frontTexture, backTexture, strapTexture, grain, weave]);
+        await stopWarming.done;
+        if (!alive) return;
+        ready = true;
+        applyRef.current = apply;
+        apply();
+        render();
+        start();
+      })
+      .catch(() => {})
+      .finally(() => studio.dispose());
+    let setupFrame = requestAnimationFrame(() => {
+      setupFrame = 0;
+      prepare();
+    });
 
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      if (setupFrame) {
+        cancelAnimationFrame(setupFrame);
+        studio.dispose();
+      }
+      stopWarming?.();
       applyRef.current = null;
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
@@ -1295,7 +1344,7 @@ const Lanyard = ({
       [bodyMesh, frontMesh, backMesh, ring, clampMesh, eyelet, band].forEach(mesh => mesh.geometry?.dispose());
       [frontMaterial, backMaterial, edgeMaterial, metalMaterial, bandMaterial].forEach(material => material.dispose());
       [frontTexture, backTexture, strapTexture, grain, weave].forEach(texture => texture.dispose());
-      environment.dispose();
+      environment?.dispose();
       renderer.dispose();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };

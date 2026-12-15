@@ -68,11 +68,18 @@ export default function Github(){
         if(run!==generation){desk.dispose();return}
         controller.current=desk;
         if(artwork.current)desk.setCalendar(artwork.current);
+        // Building the plate's edge and sizing the full-screen canvas are each
+        // a few milliseconds of main-thread work: keep them in separate frames.
+        // setCalendar uploads the plate texture in the next frame; mount after it.
+        for(let i=0;i<2;i++)await new Promise(requestAnimationFrame);
+        if(run!==generation)return;
         desk.mount();
       }catch{if(run===generation)stop()}
       finally{if(run===generation)loading=false}
     }
-    const observer=new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near)start()},{rootMargin:"140% 0px"});
+    // Start as About arrives, before the sticky ticket brings the desk
+    // into the viewport and starts the first calendar frame.
+    const observer=new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near)start()},{rootMargin:"140% 0px 200%"});
     observer.observe(el);media.addEventListener("change",start);
     return ()=>{observer.disconnect();media.removeEventListener("change",start);stop()};
   },[commit]);

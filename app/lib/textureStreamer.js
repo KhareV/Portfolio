@@ -59,6 +59,51 @@ export const collectSceneTextures = (scene) => {
   return [...textures];
 };
 
+// For the smaller model maps (up to ~1024 px), prepare whole textures between
+// frames, about a megapixel per frame. A fast scroll can still render
+// immediately: Three uploads any remaining maps on demand, without ever
+// sampling a partially filled texture. <img> sources (Safari's glTF maps) are
+// decoded off the main thread first; uploading an undecoded one decodes it
+// synchronously. Returns a function that stops warming; its `done` promise
+// settles once every texture is resident or warming stopped.
+export function warmTextures(renderer, textures) {
+  const queue = [...new Set(textures)];
+  let frame;
+  let stopped = false;
+  let finish;
+  const done = new Promise((resolve) => {
+    finish = resolve;
+  });
+  function step() {
+    const start = performance.now();
+    let pixels = 0;
+    while (queue.length && pixels < 1024 * 1024 && performance.now() - start < FRAME_BUDGET_MS) {
+      const texture = queue.shift();
+      const image = texture?.image;
+      // Nothing to upload yet (a map still loading): three handles it on use.
+      if (!image?.width) continue;
+      renderer.initTexture(texture);
+      pixels += image.width * image.height;
+    }
+    if (queue.length) frame = requestAnimationFrame(step);
+    else finish();
+  }
+  const decoding = queue
+    .map((texture) => texture?.image)
+    .filter((image) => typeof image?.decode === "function")
+    .map((image) => image.decode().catch(() => {}));
+  Promise.all(decoding).then(() => {
+    if (!stopped) frame = requestAnimationFrame(step);
+  });
+  const stop = () => {
+    stopped = true;
+    cancelAnimationFrame(frame);
+    finish();
+  };
+  stop.done = done;
+  return stop;
+}
+
 const canCrop = () => typeof createImageBitmap === "function";
 
 // The pixels WebGL would take from `image` for this texture, as an ImageBitmap
