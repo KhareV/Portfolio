@@ -9,11 +9,33 @@
 // the canvas back to its size in the same frame, so no frame is ever shown
 // from a parked buffer.
 //
+// Parking waits for a pause in scrolling (see QUIET_MS below).
+//
 // The scene must call `restore()` immediately before rendering (a no-op when
 // not parked). Resizing the renderer while parked (three.js setSize) simply
 // un-parks it.
 
 const DEFAULT_MARGIN = "200% 0px";
+
+// Shrinking a large canvas makes the browser release (and later reallocate)
+// its buffers synchronously: 10-40 ms on the main thread in Chrome traces. Only
+// memory depends on when that happens, so it waits until scrolling has paused,
+// or until it has been deferred this long.
+const QUIET_MS = 300;
+const MAX_DEFER_MS = 8000;
+let lastScroll = -Infinity;
+let watchingScroll = false;
+const watchScroll = () => {
+  if (watchingScroll || typeof window === "undefined") return;
+  watchingScroll = true;
+  window.addEventListener(
+    "scroll",
+    () => {
+      lastScroll = performance.now();
+    },
+    { passive: true, capture: true },
+  );
+};
 
 /**
  * @param {HTMLCanvasElement} canvas the scene's WebGL canvas
@@ -49,12 +71,32 @@ export function createBufferParking(canvas, region, options = {}) {
     return { restore, dispose() {} };
   }
 
+  watchScroll();
+  let far = false;
+  let farSince = 0;
+  let timer = 0;
+  const parkWhenQuiet = () => {
+    timer = 0;
+    if (!far) return;
+    const now = performance.now();
+    if (now - lastScroll < QUIET_MS && now - farSince < MAX_DEFER_MS) {
+      timer = setTimeout(parkWhenQuiet, QUIET_MS);
+      return;
+    }
+    park();
+  };
+
   const observer = new IntersectionObserver(
     ([entry]) => {
       if (entry.isIntersecting) {
+        far = false;
+        clearTimeout(timer);
+        timer = 0;
         if (restore()) onRestore?.();
-      } else {
-        park();
+      } else if (!far) {
+        far = true;
+        farSince = performance.now();
+        if (!timer) timer = setTimeout(parkWhenQuiet, QUIET_MS);
       }
     },
     { rootMargin: margin },
@@ -64,6 +106,8 @@ export function createBufferParking(canvas, region, options = {}) {
   return {
     restore,
     dispose() {
+      far = false;
+      clearTimeout(timer);
       observer.disconnect();
       restore();
     },

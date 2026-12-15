@@ -6,6 +6,8 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { DRACO_DECODER_PATH } from "../../lib/assetPaths";
 import { createFrameGovernor } from "../../lib/frameGovernor";
 import { createBufferParking } from "../../lib/bufferParking";
+import { collectSceneTextures, warmTextures } from "../../lib/textureStreamer";
+import { bakeEnvironment } from "../../lib/pmrem";
 import { createCocoonSound } from "./sound";
 import { Cocoon, HATCH_SECONDS, STRAIN_SHARE } from "./Cocoon";
 
@@ -123,12 +125,14 @@ export async function mountCocoon(host, signal, intro, model) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const studio = new RoomEnvironment();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    studioMap = pmrem.fromScene(studio, 0.02, 0.1, 100, { size: 64 });
+    try {
+      studioMap = await bakeEnvironment(renderer, studio, 0.02, 0.1, 100, { size: 64 });
+    } finally {
+      studio.dispose();
+    }
+    signal.throwIfAborted();
     scene.environment = studioMap.texture;
     scene.environmentIntensity = 0.3;
-    studio.dispose();
-    pmrem.dispose();
     // The original sketch's grey "Studio" cyc: the lamp, not the room, sets the mood.
     scene.background = LOOKS[0].backdrop.clone();
     scene.fog = new THREE.FogExp2(scene.background, 0.028);
@@ -261,6 +265,12 @@ export async function mountCocoon(host, signal, intro, model) {
     // Include hatch-only meshes in warmup to avoid compiling during the first split.
     cocoon.flakes.visible = true;
     await renderer.compileAsync(scene, camera);
+    signal.throwIfAborted();
+    // The opening film stays live while the 1024px model maps upload, about
+    // one per frame. Nothing draws this scene until they are all resident.
+    const warming = warmTextures(renderer, collectSceneTextures(scene));
+    signal.addEventListener("abort", warming, { once: true });
+    await warming.done;
     cocoon.flakes.visible = false;
     signal.throwIfAborted();
     host.appendChild(canvas);
@@ -414,7 +424,12 @@ export async function mountCocoon(host, signal, intro, model) {
     observer.observe(host);
     // Far from the exhibit its drawing buffers are released; on the way back
     // a frame is drawn while it is still off-screen, so it arrives complete.
-    parking = createBufferParking(canvas, host, { onRestore: () => renderer.render(scene, camera) });
+    parking = createBufferParking(canvas, host, {
+      // Match the loading distance so the first draw isn't immediately
+      // followed by a synchronous buffer release and reallocation.
+      margin: "300% 0px",
+      onRestore: () => renderer.render(scene, camera),
+    });
     document.addEventListener("visibilitychange", sync, { signal });
     host.addEventListener("keydown", keydown, { signal });
     signal.addEventListener("abort", dispose, { once: true });

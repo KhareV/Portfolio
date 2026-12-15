@@ -9,6 +9,7 @@ import Sunflower from "../components/Sunflower.jsx";
 import "./About.css";
 import SceneBoundary from "../components/SceneBoundary.jsx";
 import CopyEmail from "../components/CopyEmail.jsx";
+import useScrollQuiet from "../hooks/useScrollQuiet";
 
 // Dithered picture that reveals in colour under the cursor (React Bits DitherVeil, ogl).
 const DitherVeil = dynamic(() => import("../components/DitherVeil.jsx"), {
@@ -105,9 +106,12 @@ const About = ({ disableHeavyVisuals = false }) => {
   const lanyardRef = useRef(null);
   const isLanyardNear = useInView(lanyardRef, {
     once: true,
-    margin: "260px 0px",
+    margin: "520px 0px",
   });
-  const shouldRenderLanyard = !disableHeavyVisuals && isLanyardNear;
+  // Creating its WebGL context waits on the GPU process for tens of
+  // milliseconds: do it during a pause in scrolling when there is one.
+  const isQuiet = useScrollQuiet(!disableHeavyVisuals && !isLanyardNear);
+  const shouldRenderLanyard = !disableHeavyVisuals && (isLanyardNear || isQuiet);
   const contactSceneRef = useRef(null);
   const isContactSceneNear = useInView(contactSceneRef, {
     once: true,

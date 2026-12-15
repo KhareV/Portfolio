@@ -41,6 +41,8 @@ export default function TicketPass({ about, github }) {
     let sizeFrame = 0;
     let mix = 0;
     let active = false;
+    let edge;
+    let slot;
 
     function setActive(next) {
       if (active === next) return;
@@ -129,9 +131,11 @@ export default function TicketPass({ about, github }) {
       stubHolder.current.style.opacity = ease(0.14, 0.41, p) * (1 - ease(0.51, 0.82, p));
       // The stub flies to the slot behind the light table's top edge, then
       // slides down into it: the part below the slot lip is clipped away.
+      // The archive can remount after a chunk retry: never hold a detached node.
+      if (!slot?.isConnected) slot = to.querySelector(".ticket-slot");
+      if (!edge?.isConnected) edge = to.querySelector(".ticket-edge");
       const dock = ease(.46,.8,p);
       const seated = ease(.8,.95,p);
-      const slot = to.querySelector(".ticket-slot");
       const part = slot && dock > 0 && seated < 1 && stubHolder.current.querySelector(".tear-ticket__stub");
       if (part) {
         const end = slot.getBoundingClientRect();
@@ -150,7 +154,9 @@ export default function TicketPass({ about, github }) {
         });
       } else flight.current.style.opacity = "0";
       root.toggleAttribute("data-docking", dock > 0);
-      root.style.setProperty("--edge-sweep", String(ease(.86,.995,p)));
+      // Only the glint changes. Inheriting this across both pages forces a
+      // style recalculation for every calendar button and repository row.
+      edge?.style.setProperty("--edge-sweep", String(ease(.86,.995,p)));
       stage.inert = p < .38 || dock > 0;
     }
     function schedule() {

@@ -115,6 +115,11 @@
 .project-notes {grid-column:1/-1;display:flex;align-items:baseline;gap:15px;border-top:1px solid var(--line);margin-top:28px;padding-top:14px;font-size:13px}
 .project-notes strong {font:italic 18px Georgia,serif;white-space:nowrap}.project-notes strong:nth-of-type(2){margin-left:auto}.project-notes li:before {content:"";border-radius:50%;background:#496b50}.project-notes li:nth-child(2):before{background:#aa8050}.project-notes li:nth-child(3):before{background:#647184}
 .ticket-slot {position:absolute;top:-11px;right:10%;width:62px;height:5px;border-radius:3px;background:#4c412d;box-shadow:inset 0 2px 2px #261e14,0 1px 0 #fff4d8;pointer-events:none}
+@property --index-clip {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 .archive-desk[data-scene] .archive-index {clip-path:inset(var(--index-clip,0px) -20px 0)}
 @media(max-width:760px) {
   .archive-desk {--spread:91%;--plate-top:77px}

@@ -4,6 +4,7 @@ import { createBackdrop } from "./backdrop";
 import { contactPrint, createCapture } from "./capture";
 import { BEATS, createTrainer, loadTrainer } from "./trainer";
 import { createFrameGovernor } from "../../lib/frameGovernor";
+import { collectSceneTextures, warmTextures } from "../../lib/textureStreamer";
 
 export const clamp = (n) => Math.min(1, Math.max(0, n));
 export const ramp = (a, b, p) => clamp((p - a) / (b - a));
@@ -113,6 +114,7 @@ export async function prepareScene(canvas, bubble) {
     renderer.setPixelRatio(basePixelRatio * scale);
     renderer.setSize(w, h, false);
   });
+  let disposed = false;
   function resize(width, height, contact) {
     w = width;
     h = height;
@@ -126,11 +128,15 @@ export async function prepareScene(canvas, bubble) {
     sky.uniforms.aspect.value = w / h;
     capture.uniforms.size.value.set(w, h);
     const old = capture.uniforms.sheet.value;
-    capture.uniforms.sheet.value = contactPrint(contact, w, h);
-    capture.uniforms.panel.value.copy(
-      capture.uniforms.sheet.value.userData.panel,
-    );
+    const sheet = contactPrint(contact, w, h);
+    capture.uniforms.sheet.value = sheet;
+    capture.uniforms.panel.value.copy(sheet.userData.panel);
     old?.dispose();
+    // Upload the full-viewport print a frame later, ahead of the capture,
+    // rather than inside its first frame (a no-op if a draw got there first).
+    requestAnimationFrame(() => {
+      if (!disposed && capture.uniforms.sheet.value === sheet) renderer.initTexture(sheet);
+    });
     trainer.resize(w, h);
     const section = contact.getBoundingClientRect();
     const panel = contact
@@ -282,6 +288,7 @@ export async function prepareScene(canvas, bubble) {
     return spinTurn.setFromAxisAngle(spinAxis, travel * TAU * 1.35);
   }
   function dispose() {
+    disposed = true;
     governor.dispose();
     const materials = new Set(),
       geometries = new Set();
@@ -316,6 +323,11 @@ export async function prepareScene(canvas, bubble) {
     await renderer.compileAsync(back, camera);
     await renderer.compileAsync(trainer.scene, trainer.camera);
     await renderer.compileAsync(front, camera);
+    // Upload the trainer's 1024px maps a frame at a time, then draw the
+    // warm-up frame (which still builds the shadow pass) in a frame of its own.
+    const textures = [back, trainer.scene, front].flatMap(collectSceneTextures);
+    await warmTextures(renderer, textures).done;
+    await new Promise(requestAnimationFrame);
     renderer.render(trainer.scene, trainer.camera);
     renderer.render(front, camera);
     renderer.clear();

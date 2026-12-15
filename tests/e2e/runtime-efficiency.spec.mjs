@@ -51,6 +51,35 @@ test("the pinned calendar reuses its frame until the camera starts moving", asyn
   expect(unpinned.draws).toBeGreaterThan(scrolled.draws);
 });
 
+test("the ticket's edge glint is set on the glint alone, not inherited by both pages", async ({ page }) => {
+  await page.goto("/#about");
+  await dismissConsentIfShown(page, 6000);
+  const rail = page.locator("[data-enhanced] .pass-track");
+  await expect(rail).toBeAttached();
+  const aboutOffset = () => page.evaluate(() => Math.abs(document.getElementById("about").getBoundingClientRect().top));
+  await expect.poll(aboutOffset, { timeout: 15_000 }).toBeLessThan(2);
+  await rail.evaluate((el) => {
+    const travel = el.offsetHeight - el.firstElementChild.offsetHeight;
+    window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top + travel * 0.93, behavior: "instant" });
+  });
+  const edge = page.locator(".ticket-pass[data-active] .ticket-edge");
+  await expect(edge).toBeVisible();
+  await expect.poll(() => edge.evaluate((el) => Number(el.style.getPropertyValue("--edge-sweep")))).toBeGreaterThan(0);
+  // An inherited value would restyle every calendar day and repository row per frame.
+  expect(await page.locator(".ticket-pass").evaluate((el) => el.style.getPropertyValue("--edge-sweep"))).toBe("");
+});
+
+test("About's lanyard sets up during a pause at the hero, long before About is near", async ({ page }) => {
+  await page.goto("/");
+  await dismissConsentIfShown(page, 6000);
+  // Its WebGL context, environment and programs are prepared while nobody is
+  // scrolling, so none of that work lands in the scroll towards About.
+  await expect(page.locator("#about .lanyard-canvas")).toHaveCount(1, { timeout: 15_000 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const distance = await page.locator("#about .folio-badge-stage").evaluate((el) => el.getBoundingClientRect().top - window.innerHeight);
+  expect(distance).toBeGreaterThan(520); // beyond the distance trigger
+});
+
 test("no WebGL draws from offscreen canvases (at hero, after all stages)", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);
