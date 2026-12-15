@@ -1,7 +1,20 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { calendarLayout, dateText, inks, paintCalendar } from "./calendar";
+
+// Hover and keyboard navigation change only the old and new tab stops.
+// Keep the other days' labels, geometry and event handlers intact.
+const DayButton = memo(function DayButton({ cell, active, onSelect }) {
+  const inspect = () => onSelect(cell);
+  return (
+    <button type="button" tabIndex={active ? 0 : -1}
+      style={{ left: cell.x, top: cell.y, width: cell.w, height: cell.h }}
+      aria-label={dateText(cell.date) + ', ' + cell.count + ' contributions'}
+      onPointerEnter={event => { if (event.pointerType !== "touch") inspect(); }}
+      onFocus={inspect} onClick={inspect} />
+  );
+});
 
 export default function CalendarPlate({days, onArtwork, selected, onSelect}) {
   const plate = useRef(null);
@@ -42,7 +55,6 @@ export default function CalendarPlate({days, onArtwork, selected, onSelect}) {
     return ()=>{alive=false;r.disconnect()};
   },[days,page,onArtwork,onSelect]);
 
-  const inspect=(cell)=>onSelect(cell);
   function keyboard(e){
     const delta={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];
     if(delta===undefined) return;
@@ -58,9 +70,9 @@ export default function CalendarPlate({days, onArtwork, selected, onSelect}) {
         {[0,1,2,3].map(i=><i key={i}/>)}
       </div>
       <div className="day-buttons" ref={buttons} role="group" aria-label="Contribution dates. Use the arrow keys to inspect adjacent dates." onKeyDown={keyboard}>
-        {art?.layout.cells.map(c=><button key={c.date} type="button" tabIndex={active?.date===c.date?0:-1}
-          style={{left:c.x,top:c.y,width:c.w,height:c.h}} aria-label={dateText(c.date)+', '+c.count+' contributions'}
-          onPointerEnter={e=>{if(e.pointerType!=="touch")inspect(c)}} onFocus={()=>inspect(c)} onClick={()=>inspect(c)} />)}
+        {art?.layout.cells.map(cell => (
+          <DayButton key={cell.date} cell={cell} active={active === cell} onSelect={onSelect} />
+        ))}
       </div>
     </div>
     <div className="plate-caption">

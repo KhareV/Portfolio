@@ -79,6 +79,7 @@ function diskLabel(name,color,blank){
 
 export async function createDesk(root,projects,initial,commit,fail){
   const $=s=>root.querySelector(s), stage=$(".optics-stage"),plate=$(".archive-plate"),wrap=$(".archive-plate-wrap"),reading=$(".archive-reading"),index=$(".archive-index"),landing=$(".project-landing"),composition=$(".project-composition"),monitor=$(".crt-position"),travel=$(".archive-travel");
+  const light=$(".desk-light");
   const workCopy=$(".work-copy"),rack=$(".disk-rack"),notes=$(".project-notes");
   const bays=Array.from(root.querySelectorAll(".disk-art"));
   const small0=matchMedia("(max-width: 760px)").matches;
@@ -181,7 +182,7 @@ export async function createDesk(root,projects,initial,commit,fail){
     const hold=Math.round(h*(w<=760?.2:.32));
     root.style.setProperty('--dusk-hold',hold+'px');
     const monitorPos=origin2(monitor,landing);
-    layout={w,h,top,plateW:plate.offsetWidth,plateH:plate.offsetHeight,plateX:reading.offsetLeft,
+    layout={w,h,top,wrapH,indexH:index.offsetHeight,plateW:plate.offsetWidth,plateH:plate.offsetHeight,plateX:reading.offsetLeft,
       naturalTop:root.querySelector('.archive-mast').offsetHeight+parseFloat(getComputedStyle(wrap).marginTop),
       readingY,bridgeStart:readingY-handoff,projectY:landingY,indexY:index.offsetTop,
       duskStart:landingY+Math.max(0,landingH-h),hold,
@@ -249,18 +250,28 @@ export async function createDesk(root,projects,initial,commit,fail){
     const dock=clamp((p-.80)/.19);
     composition.style.transform=dock>0 && stageY<L.projectY?'translateY('+(stageY-L.projectY)*smooth(0,1,dock)+'px)':'';
     composition.style.opacity=String(finish);
-    composition.inert=p<.92 || q>.08;
+    const locked=p<.92 || q>.08;
+    if(composition.inert!==locked)composition.inert=locked;
     if(q>0){
       styled=true;
       L.parts.forEach((el,i)=>{const k=smooth(.02+i*.016,.07+i*.016,q);el.style.opacity=String(1-k);el.style.transform=k?`translateY(${-16*k}px)`:''});
       rack.style.opacity=notes.style.opacity=String(S.rack);
     }else unstyle();
     const readingFade=1-smooth(0,.11,p);
-    wrap.style.opacity=String(readingFade);wrap.inert=p>.04;
-    index.style.opacity=String(readingFade);index.inert=p>.04;
+    wrap.style.opacity=index.style.opacity=String(readingFade);
+    if(wrap.inert!==(p>.04))wrap.inert=index.inert=p>.04;
     const y=Math.max(L.naturalTop-stageY,L.top);
-    root.style.setProperty('--index-clip',Math.max(0,Math.min(stageY+L.top+wrap.offsetHeight-L.indexY,index.offsetHeight))+'px');
-    root.style.setProperty('--gobo',String(1-.9*S.dusk));
+    // Keep these changes local. Inheriting them from the desk invalidates
+    // hundreds of unrelated date buttons on every scroll frame.
+    const clip=clamp(stageY+L.top+L.wrapH-L.indexY,0,L.indexH);
+    index.style.setProperty('--index-clip',clip+'px');
+    light.style.setProperty('--gobo',String(1-.9*S.dusk));
+
+    // The plate sticks in place while the repository list scrolls past it.
+    // Its projection depends on y, bridge progress and landing offset only.
+    // Resizes, new artwork and buffer restores all invalidate the cached pose.
+    const frameKey=q===0 && !swapping ? y+'|'+p+'|'+landOffset : '';
+    if(!dirty && frameKey && frameKey===paintedKey)return;
     const scale=L.monitor.w/5.26, m=L.monitor;
     crt.body.scale.setScalar(scale);
     crt.body.position.set(m.x+m.w*.48-w/2,h/2-(m.y+m.h*.49-landOffset),-scale*.42);
@@ -341,14 +352,11 @@ export async function createDesk(root,projects,initial,commit,fail){
     hostCanvas(q>=.44 && q<1);
     if(q>0 && q<1)contactVars(S);else contactVars(null);
     veil(q>0 && q<.8);
-    const frameKey=q===0 && !swapping?stageY+'|'+w+'x'+h:'';
-    if(dirty || !frameKey || frameKey!==paintedKey){
-      parking?.restore();
-      renderer.render(scene,camera);
-      if(overlay)dusk.renderOverlay();
-      paintedKey=frameKey;dirty=false;
-    }
-    root.setAttribute("data-painted","");
+    parking?.restore();
+    renderer.render(scene,camera);
+    if(overlay)dusk.renderOverlay();
+    paintedKey=frameKey;dirty=false;
+    if(!root.hasAttribute("data-painted"))root.setAttribute("data-painted","");
     if(swap || (q>.14 && q<.99))schedule();
   }
   function carry(disk,from,fromQ,fromS,to,toQ,toS,lift,align,push,lip,size){
@@ -409,7 +417,7 @@ export async function createDesk(root,projects,initial,commit,fail){
     stage.append(renderer.domElement);root.setAttribute('data-scene','');
     measure();
     if(keep){const delta=landing.getBoundingClientRect().top-landingTop;if(Math.abs(delta)>1)jumpTo(scrollY+delta)}
-    sizes=new ResizeObserver(measure);[stage,reading,wrap,composition,monitor,travel].forEach(el=>sizes.observe(el));
+    sizes=new ResizeObserver(measure);[stage,reading,wrap,index,composition,monitor,travel].forEach(el=>sizes.observe(el));
     observer=new IntersectionObserver(([e])=>{near=e.isIntersecting;dirty=true;if(!near){if(swap)settle(swap.to);park()}schedule()},{rootMargin:"120px"});
     parking=createBufferParking(renderer.domElement,root,{onRestore:invalidate});
     observer.observe(root);
@@ -423,7 +431,8 @@ export async function createDesk(root,projects,initial,commit,fail){
     window.removeEventListener('scroll',schedule);document.removeEventListener('visibilitychange',schedule);
     renderer.domElement.removeEventListener('webglcontextlost',lost);
     for(const e of [wrap,index,composition]){e.style.removeProperty('opacity');e.style.removeProperty('transform');e.inert=false}
-    root.style.removeProperty('--gobo');
+    light.style.removeProperty('--gobo');
+    index.style.removeProperty('--index-clip');
     dusk.dispose();
     const resources=new Set([...captures,...labels,wide,tight,env,calendarTexture]);
     scene.traverse(o=>{if(o.geometry)resources.add(o.geometry);if(o.material){resources.add(o.material);for(const t of Object.values(o.material))if(t?.isTexture)resources.add(t)}});

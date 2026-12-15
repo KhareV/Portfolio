@@ -1,8 +1,8 @@
 "use client";
 
-import React, { Suspense, lazy, startTransition, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import useHashNavigation from "../hooks/useHashNavigation";
-import WinterIntro from "./intro/WinterIntro";
+import ChamberIntro from "./intro/ChamberIntro";
 import SceneBoundary from "./SceneBoundary";
 // Above-the-fold sections are imported directly (they were lazy chunks fetched
 // immediately anyway). Inside a Suspense boundary their streamed HTML was only
@@ -37,19 +37,6 @@ const loadSound = () => import("./Sound");
 const loadCocoonCanvas = () => import("./cocoon/CocoonCanvas");
 const CocoonCanvas = lazy(loadCocoonCanvas);
 const Sound = lazy(loadSound);
-
-// Section code, fetched as soon as the intro's loading screen is up so the
-// sections can mount underneath it without a network wait.
-const SECTION_LOADERS = [
-  loadTicketPass,
-  loadAbout,
-  loadGithub,
-  loadSound,
-  loadContact,
-  loadWorkExperience,
-  loadCocoonCanvas,
-  loadFooter,
-];
 
 // Each lazily loaded section is isolated: a failed chunk or a render error in
 // one section must not unmount the rest of the portfolio.
@@ -88,6 +75,7 @@ const cancelIdleTask = (id) => {
 // AppContent state changes during hydration (device/profile detection, render
 // stages) cannot force React to discard and client-render their SSR markup.
 const CriticalSections = React.memo(function CriticalSections() {
+  const { introRevealed } = useLoadingContext();
   return (
     // Rendered in the static shell (no Suspense): painted with the first HTML
     // and hydrated immediately. Each keeps its own error boundary.
@@ -99,15 +87,14 @@ const CriticalSections = React.memo(function CriticalSections() {
         <SceneBoundary fallback={null}>
           <Hero />
         </SceneBoundary>
-        <PaperCrumple />
+        {introRevealed && <PaperCrumple />}
       </div>
     </>
   );
 });
 
 const AppContent = () => {
-  const isResourcesReady = usePreloadResources();
-  const { isAppReady, setIntroRevealed, setIntroComplete } = useLoadingContext();
+  const { introRevealed, setIntroRevealed, setIntroComplete } = useLoadingContext();
   const isClient = useIsClient();
   const { isMobile } = useDeviceDetection();
   const { disableHeavyVisuals } = useRuntimePerformanceMode();
@@ -117,42 +104,18 @@ const AppContent = () => {
   // finished (or this visit started in the lightweight variant) it never
   // re-appears, e.g. when reduced motion is toggled mid-visit.
   const [overlayDone, setOverlayDone] = useState(false);
-  const [readinessTimedOut, setReadinessTimedOut] = useState(false);
+  usePreloadResources(overlayDone);
   const handleOverlayComplete = useCallback(() => setOverlayDone(true), []);
   const handleIntroReveal = useCallback(
     () => setIntroRevealed(true),
     [setIntroRevealed],
   );
-  // While the intro's loading screen is up (drawn by a worker, so the page's
-  // main thread is free to work without it stuttering), the sections below the
-  // hero are fetched and mounted; the walk begins once the page has settled,
-  // so neither the walk nor the hand-off has mounting work in its frames.
-  const [introLoading, setIntroLoading] = useState(false);
-  const [homeSettled, setHomeSettled] = useState(false);
-  const handleIntroLoading = useCallback(() => {
-    SECTION_LOADERS.forEach((load) => {
-      load().catch(() => {});
-    });
-    setIntroLoading(true);
-  }, []);
-
-  // Bounded fail-open: if a readiness signal never arrives (e.g. the hero
-  // chunk failed to load) the intro must not keep its end closed forever.
-  const isReadySignalled = isResourcesReady && isAppReady;
-  useEffect(() => {
-    if (isReadySignalled) return undefined;
-    const timerId = window.setTimeout(() => setReadinessTimedOut(true), 8000);
-    return () => window.clearTimeout(timerId);
-  }, [isReadySignalled]);
-
   useEffect(() => {
     if (disableHeavyVisuals) {
       setOverlayDone(true);
     }
   }, [disableHeavyVisuals]);
 
-  // However the intro ended (walked through, skipped, failed, or never shown),
-  // the home page is showing now.
   useEffect(() => {
     if (overlayDone) {
       setIntroRevealed(true);
@@ -167,51 +130,23 @@ const AppContent = () => {
   }, []);
   useHashNavigation({ lenisRef, onTargetMissing: requestAllStages });
 
-  const isFullyLoaded = isReadySignalled || readinessTimedOut;
   const shouldRenderSound = !disableHeavyVisuals;
   const shouldRenderCocoon = !isMobile && !disableHeavyVisuals;
-  const shouldRenderIntro = !disableHeavyVisuals;
+  const shouldRenderIntro = !overlayDone && !disableHeavyVisuals;
   const shouldRenderStageOne = renderStage >= 1;
   const shouldRenderStageTwo = renderStage >= 2;
   const shouldRenderStageThree = renderStage >= 3;
 
-  // Under the intro's loading screen: mount every stage now, one idle slot
-  // at a time, then report the page as settled.
+  // Stage the portfolio after handoff. The first section can start loading
+  // during the LCD zoom, without competing with the opening sequence.
   useEffect(() => {
-    if (!introLoading || overlayDone) {
-      return undefined;
+    if (introRevealed && !overlayDone) {
+      loadTicketPass().catch(() => {});
+      loadAbout().catch(() => {});
+      loadGithub().catch(() => {});
     }
+  }, [introRevealed, overlayDone]);
 
-    let cancelled = false;
-    let taskId = null;
-    // Transitions: React renders each stage in small slices, so mounting the
-    // sections never blocks the page for long.
-    const stage = (value) => () =>
-      startTransition(() => {
-        setRenderStage((current) => Math.max(current, value));
-      });
-    const steps = [
-      stage(1),
-      stage(2),
-      stage(3),
-      // one more quiet slot: the lazily loaded sections have mounted
-      () => setHomeSettled(true),
-    ];
-    const next = (index) => {
-      if (cancelled || index >= steps.length) return;
-      steps[index]();
-      taskId = runWhenIdle(() => next(index + 1), 1200);
-    };
-    next(0);
-
-    return () => {
-      cancelled = true;
-      cancelIdleTask(taskId);
-    };
-  }, [introLoading, overlayDone]);
-
-  // Without the intro (skipped, deep link, phones, reduced motion) the page
-  // stages its sections as before: on first interaction, or after a moment.
   useEffect(() => {
     if (!overlayDone) {
       return undefined;
@@ -290,7 +225,7 @@ const AppContent = () => {
   }, [overlayDone]);
 
   useEffect(() => {
-    if (disableHeavyVisuals) {
+    if (disableHeavyVisuals || !overlayDone) {
       return;
     }
 
@@ -305,22 +240,13 @@ const AppContent = () => {
     );
     const interactionEvents = ["wheel", "touchstart", "pointerdown", "keydown"];
 
-    const startRafLoop = () => {
-      if (rafId != null || !lenisInstance) {
-        return;
-      }
-
-      const raf = (time) => {
-        if (!lenisInstance) {
-          rafId = null;
-          return;
-        }
-
-        lenisInstance.raf(time);
+    const raf = (time) => {
+      rafId = null;
+      if (!mounted || !lenisInstance || document.hidden) return;
+      lenisInstance.raf(time);
+      if (lenisInstance.isScrolling === "smooth" && rafId == null) {
         rafId = window.requestAnimationFrame(raf);
-      };
-
-      rafId = window.requestAnimationFrame(raf);
+      }
     };
 
     const stopRafLoop = () => {
@@ -349,7 +275,6 @@ const AppContent = () => {
 
       if (!prefersReducedMotion.matches) {
         lenisInstance.start();
-        startRafLoop();
         lenisInstance.resize();
       }
     };
@@ -370,7 +295,19 @@ const AppContent = () => {
         const hardwareConcurrency = Number(navigator.hardwareConcurrency ?? 8);
         const isLowerEndDevice = deviceMemory <= 4 || hardwareConcurrency <= 4;
 
-        lenisInstance = lenisRef.current = new Lenis({
+        // Wheel, touch, anchors and programmatic navigation all go through
+        // scrollTo. Start the clock at the last paint so an idle interval
+        // cannot turn the first smooth step into a jump.
+        class PortfolioScroll extends Lenis {
+          scrollTo(target, options) {
+            super.scrollTo(target, options);
+            if (this.isScrolling === "smooth" && rafId == null && !document.hidden) {
+              this.time = document.timeline.currentTime ?? performance.now();
+              rafId = window.requestAnimationFrame(raf);
+            }
+          }
+        }
+        lenisInstance = lenisRef.current = new PortfolioScroll({
           autoRaf: false,
           smoothWheel: true,
           syncTouch: true,
@@ -384,7 +321,6 @@ const AppContent = () => {
         });
 
         setScrollOwner(lenisInstance);
-        startRafLoop();
         window.addEventListener("resize", onResize, { passive: true });
         window.addEventListener("orientationchange", onResize);
         document.addEventListener("visibilitychange", onVisibilityChange);
@@ -428,7 +364,6 @@ const AppContent = () => {
       }
 
       lenisInstance.start();
-      startRafLoop();
       lenisInstance.resize();
     };
 
@@ -473,42 +408,33 @@ const AppContent = () => {
       lenisRef.current = null;
       setScrollOwner(null);
     };
-  }, [disableHeavyVisuals]);
+  }, [disableHeavyVisuals, overlayDone]);
 
   return (
     <>
-      {/* Stays mounted after the hand-off: the walk can be reversed from the
-          top of the page. It renders nothing once skipped. */}
       {shouldRenderIntro && (
-        <WinterIntro
-          // Decided on the client only: the server cannot know the device.
-          enabled={isClient && !disableHeavyVisuals}
-          homeReady={isFullyLoaded}
-          homeSettled={homeSettled}
-          onLoadingStart={handleIntroLoading}
+        <ChamberIntro
+          enabled={isClient}
           onReveal={handleIntroReveal}
           onComplete={handleOverlayComplete}
         />
       )}
 
-      <main id="top" className="relative z-10 overflow-x-clip">
+      <main id="top" tabIndex={-1} className="relative z-10 overflow-x-clip">
         <div className="bg-[#FEFFFC]">
           <CriticalSections />
 
+          {overlayDone && shouldRenderSound && (
+            <Guarded><Sound /></Guarded>
+          )}
+
           {shouldRenderStageOne && (
-            <>
-              <Guarded>
-                <TicketPass
-                  about={<Guarded><About disableHeavyVisuals={disableHeavyVisuals} /></Guarded>}
-                  github={<Guarded><Github /></Guarded>}
-                />
-              </Guarded>
-              {shouldRenderSound && (
-                <Guarded>
-                  <Sound />
-                </Guarded>
-              )}
-            </>
+            <Guarded>
+              <TicketPass
+                about={<Guarded><About disableHeavyVisuals={disableHeavyVisuals} /></Guarded>}
+                github={<Guarded><Github /></Guarded>}
+              />
+            </Guarded>
           )}
 
           {shouldRenderStageTwo && (
