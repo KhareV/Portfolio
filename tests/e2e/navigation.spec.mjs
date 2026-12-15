@@ -41,3 +41,18 @@ test("reload with hash and back/forward land", async ({ page, context }) => {
   await page.goBack();
   await expect.poll(() => landedOn(page, "work"), { timeout: 8_000 }).toBeLessThan(6);
 });
+
+test("Home returns from below the paper runway after smooth scrolling has settled", async ({ page, context }) => {
+  await mockGithub(context);
+  await page.goto("/");
+  await page.locator("#my-modal").getByRole("button", { name: "No" }).click();
+  await expect(page.locator(".paper-home-sequence[data-paper-ready]")).toBeAttached();
+  const link = (id) => page.locator(`header a[href="#${id}"]:visible`).first();
+  await link("contact").click();
+  await expect.poll(() => landedOn(page, "contact")).toBeLessThan(6);
+  await expect(page.locator("#contact-name")).toBeInViewport();
+  await link("hero").click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2);
+  await expect(page.locator(".paper-room")).toBeHidden();
+  await expect(page.locator("#hero")).toHaveJSProperty("inert", false);
+});

@@ -13,6 +13,44 @@ const drawsDuring = async (page, ms) => {
   return (await page.evaluate(() => window.__draws)) - a;
 };
 
+test("the pinned calendar reuses its frame until the camera starts moving", async ({ page }) => {
+  await page.goto("/#projects");
+  await dismissConsentIfShown(page, 6000);
+  const desk = page.locator(".archive-desk[data-painted]");
+  await expect(desk).toBeVisible();
+  const move = (offset) => desk.evaluate(async (root, offset) => {
+    const plate = root.querySelector(".archive-plate-wrap");
+    const index = root.querySelector(".archive-index");
+    const top = root.getBoundingClientRect().top + scrollY;
+    const pin = parseFloat(getComputedStyle(plate).top);
+    const start = index.offsetTop - plate.offsetHeight - pin;
+    window.scrollTo({ top: top + start + offset, behavior: "instant" });
+    // Wait for scroll, then the scene's scheduled paint.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      draws: root.querySelector("canvas").__draws,
+      clip: getComputedStyle(index).clipPath,
+      y: plate.getBoundingClientRect().top,
+    };
+  }, offset);
+  await move(50);
+  const dates = desk.locator(".day-buttons button");
+  await dates.nth(10).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(dates.nth(17)).toBeFocused();
+  await expect(dates.nth(17)).toHaveAttribute("tabindex", "0");
+  await expect(dates.nth(10)).toHaveAttribute("tabindex", "-1");
+  const pinned = await move(60);
+  expect(pinned.draws).toBeGreaterThan(0);
+  const scrolled = await move(140);
+  expect(scrolled.clip).not.toBe(pinned.clip);
+  expect(scrolled.y).toBeCloseTo(pinned.y, 0);
+  expect(scrolled.draws).toBe(pinned.draws);
+  const unpinned = await move(-120);
+  expect(unpinned.y).toBeGreaterThan(scrolled.y);
+  expect(unpinned.draws).toBeGreaterThan(scrolled.draws);
+});
+
 test("no WebGL draws from offscreen canvases (at hero, after all stages)", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(8000);

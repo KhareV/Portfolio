@@ -21,6 +21,7 @@ export default function ExperienceBridge({ contact, experience }) {
       failed = false,
       near = false;
     let frame = 0,
+      warmupFrame = 0,
       layoutFrame = 0,
       measured = false,
       enabled = false,
@@ -201,8 +202,19 @@ export default function ExperienceBridge({ contact, experience }) {
     function queueLayout() {
       if (scene && !layoutFrame) layoutFrame = requestAnimationFrame(measure);
     }
+    // Contact may briefly sit under the hero while earlier lazy sections
+    // are mounting. Recheck the position after the layout settles before
+    // requesting the 3D bundle, model and a WebGL context.
+    const margin = Math.ceil(window.innerHeight * 1.6);
+    function queuePrepare() {
+      if (near && !scene && !loading && !warmupFrame && contactEl && work) {
+        warmupFrame = requestAnimationFrame(prepare);
+      }
+    }
     async function prepare() {
+      warmupFrame = 0;
       if (
+        disposed ||
         !near ||
         failed ||
         loading ||
@@ -212,6 +224,8 @@ export default function ExperienceBridge({ contact, experience }) {
         !work
       )
         return;
+      const bounds = contactSlot.getBoundingClientRect();
+      if (bounds.top > innerHeight + margin || bounds.bottom < -margin) return;
       loading = true;
       const key = ++version;
       try {
@@ -243,7 +257,7 @@ export default function ExperienceBridge({ contact, experience }) {
       work = landing.querySelector("#work");
       if (contactEl && work) {
         mounts.disconnect();
-        prepare();
+        queuePrepare();
       }
     }
     const mounts = new MutationObserver(sections);
@@ -252,14 +266,14 @@ export default function ExperienceBridge({ contact, experience }) {
     const proximity = new IntersectionObserver(
       (entries) => {
         near = entries[0].isIntersecting;
-        if (near) prepare();
+        if (near) queuePrepare();
       },
-      { rootMargin: "160% 0px" },
+      { rootMargin: `${margin}px 0px` },
     );
     proximity.observe(contactSlot);
     const preference = () => {
       if (motion.matches) stopScene();
-      else prepare();
+      else queuePrepare();
     };
     const fonts = () => {
       printDirty = true;
@@ -282,6 +296,7 @@ export default function ExperienceBridge({ contact, experience }) {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", queueLayout);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(warmupFrame);
       cancelAnimationFrame(layoutFrame);
       stopScene();
     };

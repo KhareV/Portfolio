@@ -2,7 +2,7 @@
 
 import { memo, useRef } from "react";
 import Image from "next/image";
-import { useInView } from "framer-motion";
+import { useInView } from "motion/react";
 import dynamic from "next/dynamic";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import Sunflower from "../components/Sunflower.jsx";

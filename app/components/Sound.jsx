@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Volume2, VolumeX } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "./Modal";
@@ -115,13 +115,6 @@ const Sound = () => {
     }
   }, [isPlaying, isAudioEnabled]);
 
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (isAudioEnabled && audio) {
-      audio.load();
-    }
-  }, [isAudioEnabled]);
-
   const handleConsent = useCallback(() => {
     setIsAudioEnabled(true);
     setIsPlaying(true);
@@ -147,13 +140,13 @@ const Sound = () => {
   return (
     <div className="text-white-800 fixed top-4 right-2.5 xs:right-4 z-50 group">
       {showModal && <Modal onClose={handleClose} toggle={handleConsent} />}
-      <audio ref={audioRef} data-portfolio-soundtrack loop preload="none">
-        {isAudioEnabled ? (
-          <source
-            src="/y2mate.com - Lil Peep  XXXTENTACION  Falling Down (1).mp3"
-            type="audio/mpeg"
-          />
-        ) : null}
+      <audio
+        ref={audioRef}
+        data-portfolio-soundtrack
+        loop
+        preload="none"
+        src={isAudioEnabled ? "/y2mate.com - Lil Peep  XXXTENTACION  Falling Down (1).mp3" : undefined}
+      >
         Your browser does not support the audio element.
       </audio>
       <motion.button
