@@ -74,6 +74,7 @@ export default function CalendarPlate({days, onArtwork, selected, onSelect}) {
           <DayButton key={cell.date} cell={cell} active={active === cell} onSelect={onSelect} />
         ))}
       </div>
+      <span className="ticket-edge" aria-hidden="true" />
     </div>
     <div className="plate-caption">
       <span aria-live="polite">{active && <><b>{dateText(active.date)}</b><i> / </i>{active.count} contribution{active.count===1?"":"s"}</>}</span>

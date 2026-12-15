@@ -6,6 +6,7 @@ import { useAnimations, useGLTF } from "@react-three/drei";
 import { SkeletonUtils } from "three-stdlib";
 import { Vector3 } from "three";
 import { DRACO_DECODER_PATH } from "../lib/assetPaths.js";
+import { collectSceneTextures, warmTextures } from "../lib/textureStreamer";
 
 const DEVELOPER_MODEL_PATH = "/models/human/developer.glb";
 // Animation-only GLBs (one node per bone, LINEAR keyframes, rotations stored as
@@ -114,6 +115,13 @@ const Developer = React.forwardRef(
     const { actions } = useAnimations(animationClips, group);
 
     const getThree = useThree((state) => state.get);
+    // The experience bridge mounts us before the avatar comes into view.
+    // Start shader linking and spread the material uploads over that lead-in.
+    React.useLayoutEffect(() => {
+      const { gl, camera, scene } = getThree();
+      gl.compile(group.current, camera, scene);
+      return warmTextures(gl, collectSceneTextures(group.current));
+    }, [getThree]);
     const avatarScale = typeof props.scale === "number" ? props.scale : 1;
     const framingRef = useRef({ base: 0, target: 0, current: 0 });
     const framingOffset = React.useMemo(() => new Vector3(), []);

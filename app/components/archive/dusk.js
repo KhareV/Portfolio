@@ -1,4 +1,5 @@
 import * as T from "three";
+import { bakeEnvironment } from "../../lib/pmrem";
 import gsap from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 
@@ -189,7 +190,7 @@ const innerVertex = /* glsl */ `
 // The six bands of the spectrum, two per contact field.
 export const SPECTRUM = ["#ff5a4e", "#ff9f43", "#ffe066", "#5ee38f", "#4aa8ff", "#9b6bff"];
 
-function studioEnvironment(renderer) {
+async function studioEnvironment(renderer) {
   const room = new T.Scene();
   const strip = (w, h, x, y, z, ry, c) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(6), side: T.DoubleSide }));
@@ -199,11 +200,11 @@ function studioEnvironment(renderer) {
   strip(1, 7, -6, 1, 2, 0, "#e8f2ff");
   strip(1.2, 6, 6, 0, -1, 0, "#ffe3c4");
   strip(4, .4, 2, -3, 5, .4, "#ffffff");
-  const pmrem = new T.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(room, 0.01);
-  pmrem.dispose();
-  room.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
-  return env;
+  try {
+    return await bakeEnvironment(renderer, room, 0.01);
+  } finally {
+    room.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
 }
 
 function terminalScreen() {
@@ -385,7 +386,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   terminal.draw(0, false);
   u.terminal.value = terminal.texture;
   const sound = synth();
-  const studio = studioEnvironment(renderer);
+  const studio = await studioEnvironment(renderer);
 
   // Room veil, drawn first so the desk objects sit on top of it.
   const room = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({
@@ -504,6 +505,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
     m.frustumCulled = false; overlay.add(m); return m;
   };
   const flareIn = flare("#cfe4ff"), flareOut = flare("#fff2e6");
+  renderer.compile(overlay, ortho);
 
   // The river plate sits behind the void, added to its darkness.
   const river = new T.Mesh(new T.PlaneGeometry(1, 1), additive(new T.ShaderMaterial({
@@ -512,7 +514,13 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
   river.frustumCulled = false; river.renderOrder = -50; river.visible = false;
   river.material.transparent = false;
   scene.add(river);
-  new T.TextureLoader().loadAsync("/dusk/river.webp").then(t => { t.colorSpace = T.SRGBColorSpace; river.material.uniforms.map.value = t; }).catch(() => {});
+  let disposed = false;
+  new T.TextureLoader().loadAsync("/dusk/river.webp").then(t => {
+    if (disposed) return t.dispose();
+    t.colorSpace = T.SRGBColorSpace;
+    river.material.uniforms.map.value = t;
+    renderer.initTexture(t);
+  }).catch(() => {});
 
   const local = v3(), world = v3(), tmp = v3(), side2 = v3(), normal = v3(), camLocal = v3(), basis = new T.Matrix4(), inverse = new T.Matrix4();
   const xAxis = v3(), yAxis = v3(), zAxis = v3();
@@ -538,6 +546,9 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
 
   return {
     S, C,
+    compileVoid(camera) {
+      return renderer.compileAsync(frame, camera, scene);
+    },
     /** Positions the void frame on the tube's dot. */
     anchor(origin, quaternion, scale) {
       unit = scale;
@@ -648,6 +659,7 @@ export async function createDusk({ renderer, scene, crt, glass, small, lampModel
     lamp,
     lampAnchor: v3(-3.05, .7, -1.25),
     dispose() {
+      disposed = true;
       tl.kill(); sound.dispose(); terminal.dispose(); studio.dispose();
       for (const o of [room, dot, head, beam, inside, prismMesh, prismInner, edges, dust, fan, flareIn, flareOut, river]) { o.geometry?.dispose(); o.material?.dispose(); }
       river.material.uniforms.map.value?.dispose();
