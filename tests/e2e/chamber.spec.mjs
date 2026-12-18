@@ -33,7 +33,16 @@ test("@xbrowser the console fills the view, then reveals the live homepage", asy
   await expect(page.locator("#device")).toBeHidden();
   const box = await screen.boundingBox();
   const mark = await logo.boundingBox();
-  expect(box.height).toBeCloseTo(page.viewportSize().height * 0.9, 0);
+  // The LCD fills up to 90% of the height in whole device pixels per game
+  // pixel, aligned to the device grid, so every pixel column is equally wide.
+  const ratio = await page.evaluate(() => devicePixelRatio);
+  const perPixel = (box.width * ratio) / 240;
+  expect(perPixel).toBeCloseTo(Math.round(perPixel), 3);
+  expect((box.height * ratio) / 160).toBeCloseTo(perPixel, 3);
+  expect(box.height).toBeLessThanOrEqual(page.viewportSize().height * 0.9 + 0.01);
+  expect(box.height).toBeGreaterThan(page.viewportSize().height * 0.9 - (160 + 0.01) / ratio);
+  expect((box.x * ratio) % 1).toBeCloseTo(0, 3);
+  expect((box.y * ratio) % 1).toBeCloseTo(0, 3);
   expect(box.width / box.height).toBeCloseTo(1.5);
   expect(mark.y).toBeGreaterThan(box.y + box.height);
   expect(mark.y + mark.height).toBeLessThan(page.viewportSize().height);
@@ -348,3 +357,41 @@ test("context loss keeps the current LCD and hands off to the canvas console", a
   await expect(page.locator(INTRO)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// Fractional scale factors make some game pixels a device pixel wider than
+// others, and those columns shimmer whenever the camera moves.
+for (const [width, height, ratio] of [
+  [1280, 720, 1.25],
+  [1920, 1080, 1],
+  [1024, 1366, 2],
+  [1512, 982, 2],
+]) {
+  test(`the LCD holds a whole-pixel grid at ${width}×${height} @${ratio}x`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      deviceScaleFactor: ratio,
+      timezoneId: "Asia/Kolkata",
+    });
+    await mockGithub(context);
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.locator(READY + " #stage")).toBeVisible();
+    await page.mouse.move(width / 3, height / 3);
+    // Headless Chromium at 2x can stop short of the title on one wheel
+    // (also before this grid change); keep scrolling like a visitor would.
+    await expect(async () => {
+      await page.mouse.wheel(0, 22 * 80);
+      await expect(page.locator(START)).toBeVisible({ timeout: 4000 });
+    }).toPass({ timeout: 40_000 });
+    const box = await page.locator("#game").boundingBox();
+    const perPixel = (box.width * ratio) / 240;
+    expect(perPixel).toBeGreaterThanOrEqual(1);
+    expect(perPixel).toBeCloseTo(Math.round(perPixel), 3);
+    expect((box.height * ratio) / 160).toBeCloseTo(perPixel, 3);
+    expect(box.height).toBeLessThanOrEqual(height * 0.9 + 0.01);
+    expect(box.width).toBeLessThanOrEqual(width * 0.96 + 0.01);
+    expect(Math.abs(box.x * ratio - Math.round(box.x * ratio))).toBeLessThan(0.02);
+    expect(Math.abs(box.y * ratio - Math.round(box.y * ratio))).toBeLessThan(0.02);
+    await context.close();
+  });
+}
