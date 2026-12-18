@@ -33,7 +33,16 @@ test("@xbrowser the console fills the view, then reveals the live homepage", asy
   await expect(page.locator("#device")).toBeHidden();
   const box = await screen.boundingBox();
   const mark = await logo.boundingBox();
-  expect(box.height).toBeCloseTo(page.viewportSize().height * 0.9, 0);
+  // The LCD fills up to 90% of the height in whole device pixels per game
+  // pixel, aligned to the device grid, so every pixel column is equally wide.
+  const ratio = await page.evaluate(() => devicePixelRatio);
+  const perPixel = (box.width * ratio) / 240;
+  expect(perPixel).toBeCloseTo(Math.round(perPixel), 3);
+  expect((box.height * ratio) / 160).toBeCloseTo(perPixel, 3);
+  expect(box.height).toBeLessThanOrEqual(page.viewportSize().height * 0.9 + 0.01);
+  expect(box.height).toBeGreaterThan(page.viewportSize().height * 0.9 - (160 + 0.01) / ratio);
+  expect((box.x * ratio) % 1).toBeCloseTo(0, 3);
+  expect((box.y * ratio) % 1).toBeCloseTo(0, 3);
   expect(box.width / box.height).toBeCloseTo(1.5);
   expect(mark.y).toBeGreaterThan(box.y + box.height);
   expect(mark.y + mark.height).toBeLessThan(page.viewportSize().height);

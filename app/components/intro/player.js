@@ -1,4 +1,5 @@
 import { images, meshes, sounds } from "./assets";
+import { integerScale, snap } from "./pixelGrid";
 import { createStory } from "./story";
 
 export async function mountChamber(root, page, signal, onReveal, onComplete) {
@@ -270,6 +271,7 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
   let W,
     H,
     dpr,
+    ratio = 1,
     flatScale,
     fit,
     stageImage,
@@ -288,7 +290,11 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
     rig.height = round(H * dpr);
     // Preserve the entire 3:2 pixel grid. The extra space under the LCD
     // carries the same wordmark as the physical console during the zoom.
-    flatScale = min((H * 0.9) / 240, (W * 0.96) / 360);
+    // Round down to whole device pixels per game pixel so no column is
+    // wider than another. The mesh reads the same scale, so the two still
+    // meet exactly during the dissolves.
+    ratio = devicePixelRatio || 1;
+    flatScale = integerScale(min((H * 0.9) / 240, (W * 0.96) / 360), ratio);
     screenLift = 240 * flatScale * 0.029;
     fit = min(W / 660, H / 1160);
     stageImage = make(rig.width, rig.height);
@@ -805,8 +811,11 @@ void main(){
       css(lcd, "opacity", enter ? "1" : String(bezel));
       css(lcd, "width", w + "px");
       css(lcd, "height", h + "px");
-      css(lcd, "left", (W - w) / 2 + "px");
-      css(lcd, "top", cy - h / 2 + "px");
+      // At rest the box sits on whole device pixels too. Leave it free while
+      // it zooms, where it has to track the moving mesh.
+      const rest = abs(scale - flatScale) < 1e-6 * flatScale;
+      css(lcd, "left", (rest ? snap((W - w) / 2, ratio) : (W - w) / 2) + "px");
+      css(lcd, "top", (rest ? snap(cy - h / 2, ratio) : cy - h / 2) + "px");
       css(lcd, "backgroundColor", enter ? "#080d18" : "transparent");
     }
     // The actual React home page stays in its original DOM position. Project
@@ -1020,8 +1029,17 @@ void main(){
   });
   const device = hardware();
   startMix();
-  const [{ render, cues }] = await Promise.all([story, device]);
+  const [{ render, cues, bakeAhead }] = await Promise.all([story, device]);
   signal.throwIfAborted();
+  // The camera track is only needed once the story starts. Bake it in
+  // short slices while the cartridge goes in; a jump past the baked part
+  // finishes it on demand.
+  (function bakeSlice() {
+    if (signal.aborted) return;
+    const end = performance.now() + 3;
+    while (performance.now() < end) if (bakeAhead(30)) return;
+    setTimeout(bakeSlice, 16);
+  })();
   if (root.inert) return;
   // Give the opening effects a chance to decode alongside the artwork.
   // A slow audio response must never block the portfolio indefinitely.
@@ -1094,11 +1112,26 @@ void main(){
       wake();
     }
   });
-  listen(window, "resize", () => {
+  function relayout() {
     resizeStage();
     inStory = false;
     show(position);
-  });
+  }
+  listen(window, "resize", relayout);
+  // Moving the window to a display with another pixel density changes the
+  // device pixel ratio without a resize. Refit the integer scale.
+  (function watchDensity() {
+    const query = matchMedia("(resolution: " + (devicePixelRatio || 1) + "dppx)");
+    query.addEventListener(
+      "change",
+      () => {
+        if (signal.aborted) return;
+        relayout();
+        watchDensity();
+      },
+      { once: true, signal },
+    );
+  })();
   if (hw) {
     listen(
       pane,

@@ -1099,14 +1099,89 @@ export function createStory(ctx, A, make, math) {
     return [mix(fx, clamp(x + 3, -29, 29), rescue), mix(fy, y - 12, rescue)];
   }
 
-  function camera(t) {
+  // The free framing, before it is snapped to the 240 × 160 grid.
+  function framing(t) {
     const a = follow(t - 0.19),
       b = follow(t),
       d = follow(t + 0.19);
-    let [x, y] = [0, 1].map((i) => round((a[i] + 2 * b[i] + d[i]) * 0.25));
+    const out = [0, 1].map((i) => (a[i] + 2 * b[i] + d[i]) * 0.25);
+    // During the fight the framing follows the serpent's head, which
+    // wobbles by less than a pixel. A wider binomial window keeps that
+    // wobble from flipping the whole room between two pixels.
+    const wide = S(t, 68, 69.5) * S(t, 117, 115.5);
+    if (wide > 0) {
+      const e = follow(t - 0.38),
+        g = follow(t + 0.38);
+      for (const i of [0, 1])
+        out[i] = mix(out[i], (e[i] + 4 * a[i] + 6 * b[i] + 4 * d[i] + g[i]) / 16, wide);
+    }
     return t < 42.82
-      ? [clamp(x, -39, 39), clamp(y, 65, 499)]
-      : [clamp(x, -29, 29), clamp(y, -56, 102)];
+      ? [clamp(out[0], -39, 39), clamp(out[1], 65, 499)]
+      : [clamp(out[0], -29, 29), clamp(out[1], -56, 102)];
+  }
+  // Rounding the hero and the framing separately made the hero shake a
+  // pixel against the room whenever the two snapped on different frames.
+  // Bake one whole-pixel camera per 60 Hz tick instead: it moves at most a
+  // pixel per tick unless the framing cuts, prefers to step together with
+  // the hero, and resists turning straight back. Each time maps to one
+  // stored value, so scrubbing either way shows the same frame.
+  const camRate = 60,
+    camFrom = 20,
+    camTo = 130,
+    camTicks = (camTo - camFrom) * camRate + 1,
+    camTrack = new Int16Array(camTicks * 2),
+    // Marks steps taken together with the hero, per axis.
+    camWithHero = new Uint8Array(camTicks * 2);
+  let baked = 0,
+    camState;
+  function bakeCamera(end = camTicks) {
+    end = min(end, camTicks);
+    for (; baked < end; baked++) {
+      const s = camFrom + baked / camRate,
+        target = framing(s),
+        now = path(route, s).map(round),
+        before = path(route, s - 1 / camRate).map(round);
+      camState ??= { cam: target.map(round), dir: [0, 0], at: [-9, -9] };
+      const { cam, dir, at } = camState;
+      for (const i of [0, 1]) {
+        const d = target[i] - cam[i],
+          sign = d > 0 ? 1 : -1,
+          far = abs(d);
+        const withHero = now[i] - before[i] === sign;
+        let move = 0;
+        if (far >= 2.5) move = sign * floor(far - 0.5);
+        else {
+          const turning = dir[i] && sign !== dir[i] && s - at[i] < 0.2;
+          if (far > (turning ? 1.25 : withHero ? 0.4 : 1.2)) move = sign;
+        }
+        if (move) {
+          cam[i] += move;
+          dir[i] = sign;
+          at[i] = s;
+        }
+        camTrack[baked * 2 + i] = cam[i];
+        camWithHero[baked * 2 + i] = move === sign && withHero ? 1 : 0;
+      }
+    }
+    return baked === camTicks;
+  }
+  function camera(t) {
+    const x = (clamp(t, camFrom, camTo) - camFrom) * camRate,
+      k = Math.ceil(x - 1e-7);
+    if (k >= baked) bakeCamera(k + 1);
+    if (k === 0) return [camTrack[0], camTrack[1]];
+    let hero, step;
+    return [0, 1].map((i) => {
+      const was = camTrack[(k - 1) * 2 + i],
+        next = camTrack[k * 2 + i];
+      if (was === next) return next;
+      // A step shared with the hero lands on the hero's own frame at any
+      // refresh rate. Others switch halfway between ticks.
+      if (!camWithHero[k * 2 + i]) return x - (k - 1) >= 0.5 ? next : was;
+      hero ??= path(route, t);
+      step ??= path(route, camFrom + k / camRate);
+      return round(hero[i]) === round(step[i]) ? next : was;
+    });
   }
   const events = shots.map(([s, fire], i) => ({
     s,
@@ -2338,5 +2413,8 @@ export function createStory(ctx, A, make, math) {
 
   prepare();
   planSound();
-  return { render, cues };
+  // Bake the camera a slice at a time before the story needs it. Returns
+  // true once the whole track is ready.
+  const bakeAhead = (ticks) => bakeCamera(baked + ticks);
+  return { render, cues, bakeAhead, probe: { camera, framing, hero: (t) => path(route, t) } };
 }
