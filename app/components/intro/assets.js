@@ -72,17 +72,47 @@ export async function images(names, signal, { bitmap = false } = {}) {
   return Object.fromEntries(entries);
 }
 
-export function sounds(context, signal) {
-  return Promise.all(
-    ["score.mp3", "pulse.mp3", "effects.mp3", "steps.pcm"].map(async (name) => {
-      // A missing effect must not silence the other three tracks.
-      try {
-        const bytes = await (await source(name, signal)).arrayBuffer();
-        return name.endsWith(".pcm") ? new Uint8Array(bytes) : await context.decodeAudioData(bytes);
-      } catch (error) {
-        if (!signal.aborted) console.warn("Could not load Chamber audio", name, error);
-        return null;
-      }
-    }),
+// The Chamber's audio, all served from public/chamber/. To use your own
+// files, put them in that folder and change the names here. Anything the
+// browser decodes works (wav, mp3, m4a/aac, flac; ogg/opus needs Safari 18.4+).
+// - score, pulse: two looping beds, started together and kept in sync. Only
+//   the first 72 s loop. The pulse fades in for the fight.
+// - effects: one file holding every effect at the offsets listed in
+//   player.js. A replacement must keep that layout, or use `replace`.
+// - steps: raw 16-bit little-endian mono PCM at 24 kHz, eight 0.2 s
+//   footsteps. A decodable file (e.g. steps.wav) with the same layout works too.
+// - room: an optional impulse response (wav) for the reverb. Without one,
+//   a stone hall is synthesised.
+// - replace: individual effects by name, e.g. { roar: "my-roar.wav" }. Each
+//   plays whole, from its start, in place of that region of `effects`.
+export const chamberAudio = {
+  score: "score.mp3",
+  pulse: "pulse.mp3",
+  effects: "effects.mp3",
+  steps: "steps.pcm",
+  room: null,
+  replace: {},
+};
+
+export async function sounds(context, signal, files = chamberAudio) {
+  async function load(name) {
+    if (!name) return null;
+    // A missing file must not silence the other tracks.
+    try {
+      const bytes = await (await source(name, signal)).arrayBuffer();
+      return name.endsWith(".pcm") ? new Uint8Array(bytes) : await context.decodeAudioData(bytes);
+    } catch (error) {
+      if (!signal.aborted) console.warn("Could not load Chamber audio", name, error);
+      return null;
+    }
+  }
+  const named = Object.entries(files.replace || {});
+  const [score, pulse, effects, steps, room, ...swaps] = await Promise.all(
+    [files.score, files.pulse, files.effects, files.steps, files.room, ...named.map(([, f]) => f)].map(load),
   );
+  const replace = {};
+  named.forEach(([key], i) => {
+    if (swaps[i]) replace[key] = swaps[i];
+  });
+  return { score, pulse, effects, steps, room, replace };
 }

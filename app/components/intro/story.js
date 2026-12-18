@@ -2416,5 +2416,7 @@ export function createStory(ctx, A, make, math) {
   // Bake the camera a slice at a time before the story needs it. Returns
   // true once the whole track is ready.
   const bakeAhead = (ticks) => bakeCamera(baked + ticks);
-  return { render, cues, bakeAhead, probe: { camera, framing, hero: (t) => path(route, t) } };
+  // Only the timing of each line leaves the story, for the music duck.
+  const lines = words.map(([start, end]) => [start, end]);
+  return { render, cues, bakeAhead, speech: lines, probe: { camera, framing, hero: (t) => path(route, t) } };
 }

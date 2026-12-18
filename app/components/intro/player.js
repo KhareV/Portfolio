@@ -1,4 +1,5 @@
 import { images, meshes, sounds } from "./assets";
+import { cueDelay, roomLevel, speechDuck, stoneRoom } from "./mixer";
 import { integerScale, snap } from "./pixelGrid";
 import { createStory } from "./story";
 
@@ -124,13 +125,24 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
   let Ctx,
     master,
     pulseLevel,
+    // Mix buses, created with the context. See startMix.
+    sfxBus,
+    roomSend,
+    roomReturn,
+    speechLevel,
+    hitLevel,
     fxBank,
+    fxReplace = {},
     audioUnavailable = false,
     started = false,
     silent = false,
     prev = -1,
+    // Dialogue windows [start, end] on the timeline, for ducking the music.
+    speech = [],
     decodeTask;
   const volume = 0.58;
+  // Offsets the compressors' automatic make-up gain (measured, see the PR).
+  const MIX_TRIM = 0.65;
   const regions = {
       step: [0.2, 1.3899583333333334],
       click: [1.6649583333333333, 1.3899583333333334],
@@ -157,6 +169,7 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
     recent = new Map();
   let softBank;
   function makeSoftBank(context, bytes) {
+    if (!(bytes instanceof Uint8Array)) return bytes;
     const view = new DataView(bytes.buffer),
       buf = context.createBuffer(1, bytes.length / 2, 24000);
     const samples = buf.getChannelData(0);
@@ -172,27 +185,78 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
       0.62,
     );
   }
+  // Signal flow, all inside one context so the beds stay sample-locked:
+  //   score ─┐
+  //   pulse ─┴ music → speech duck → hit duck ─┐
+  //   effects → dry ──────────────────────────┼→ mix → glue → limiter → master
+  //           └→ room send → reverb → return ─┘
+  // The glue compressor only touches the loudest moments; the limiter keeps
+  // stacked spells and the roar from clipping. Master is the user volume.
+  function buildMix() {
+    master = Ctx.createGain();
+    master.gain.value = volume;
+    master.connect(Ctx.destination);
+    const limiter = Ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    limiter.connect(master);
+    const glue = Ctx.createDynamicsCompressor();
+    glue.threshold.value = -16;
+    glue.knee.value = 10;
+    glue.ratio.value = 2;
+    glue.attack.value = 0.015;
+    glue.release.value = 0.3;
+    glue.connect(limiter);
+    // The compressors add automatic make-up gain. Trim it back so the mix
+    // keeps its previous loudness and only the peaks change.
+    const mix = Ctx.createGain();
+    mix.gain.value = MIX_TRIM;
+    mix.connect(glue);
+    hitLevel = Ctx.createGain();
+    hitLevel.connect(mix);
+    speechLevel = Ctx.createGain();
+    speechLevel.connect(hitLevel);
+    pulseLevel = Ctx.createGain();
+    pulseLevel.gain.value = 0;
+    pulseLevel.connect(speechLevel);
+    sfxBus = Ctx.createGain();
+    sfxBus.connect(mix);
+    roomSend = Ctx.createGain();
+    roomReturn = Ctx.createGain();
+    roomReturn.gain.value = roomLevel(position);
+    const room = Ctx.createConvolver();
+    const [left, right] = stoneRoom(Ctx.sampleRate);
+    const response = Ctx.createBuffer(2, left.length, Ctx.sampleRate);
+    response.getChannelData(0).set(left);
+    response.getChannelData(1).set(right);
+    room.buffer = response;
+    roomSend.connect(room);
+    room.connect(roomReturn);
+    roomReturn.connect(mix);
+    return room;
+  }
+  let room;
   function startMix() {
     if (silent || document.hidden || signal.aborted) return;
     try {
       if (!Ctx) {
         Ctx = new (window.AudioContext || window.webkitAudioContext)();
-        master = Ctx.createGain();
-        pulseLevel = Ctx.createGain();
-        master.connect(Ctx.destination);
-        pulseLevel.connect(master);
-        master.gain.value = volume;
-        pulseLevel.gain.value = 0;
+        room = buildMix();
       }
       if (Ctx.state !== "running") Ctx.resume().catch(() => {});
       if (!decodeTask) {
         decodeTask = sounds(Ctx, signal)
           .then((data) => {
             if (signal.aborted) return;
-            fxBank = data[2];
-            if (data[3]) softBank = makeSoftBank(Ctx, data[3]);
+            fxBank = data.effects;
+            fxReplace = data.replace;
+            if (data.steps) softBank = makeSoftBank(Ctx, data.steps);
+            if (data.room) room.buffer = data.room;
             const now = Ctx.currentTime + 0.038;
-            data.slice(0, 2).forEach((buf, i) => {
+            [data.score, data.pulse].forEach((buf, i) => {
               if (!buf) return;
               let player = Ctx.createBufferSource(),
                 gain = Ctx.createGain();
@@ -201,10 +265,10 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
               player.loopEnd = min(72, buf.duration);
               gain.gain.value = 0.78;
               player.connect(gain);
-              gain.connect(i ? pulseLevel : master);
+              gain.connect(i ? pulseLevel : speechLevel);
               player.start(now);
             });
-            audioUnavailable = !data.some(Boolean);
+            audioUnavailable = ![data.score, data.pulse, data.effects, data.steps].some(Boolean);
             mixLevels();
           })
           .catch((err) => {
@@ -219,54 +283,103 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
       console.error("Audio", err.message);
     }
   }
+  // Effects with this priority (spells landing, hits, bites) briefly
+  // press the music down so the impact reads through the score.
+  const IMPACT = 5;
   function effect(e, delay = 0) {
     if (silent || Ctx?.state !== "running" || document.hidden) return;
-    let now = Ctx.currentTime,
+    const at = Ctx.currentTime + delay,
       stamp = recent.get(e.name);
     const shoe = e.name === "step";
-    if (!(shoe ? softBank : fxBank)) return;
+    const own = !shoe && fxReplace[e.name];
+    if (!(shoe ? softBank : own || fxBank)) return;
     if (
       stamp !== undefined &&
-      now - stamp < (shoe ? (playing ? 0.168 : 0.238) : e.priority < 2 ? 0.115 : 0.075)
+      abs(at - stamp) < (shoe ? (playing ? 0.168 : 0.238) : e.priority < 2 ? 0.115 : 0.075)
     )
       return;
     if (voices.size > 13 && e.priority < 4) return;
-    recent.set(e.name, now);
+    recent.set(e.name, at);
     const s = Ctx.createBufferSource(),
       gain = Ctx.createGain(),
-      [offset, duration] = shoe ? [e.sample * 0.2, 0.2] : regions[e.name];
-    s.buffer = shoe ? softBank : fxBank;
+      [offset, duration] = shoe ? [e.sample * 0.2, 0.2] : own ? [0, own.duration] : regions[e.name];
+    s.buffer = shoe ? softBank : own || fxBank;
     s.playbackRate.value = e.rate;
     gain.gain.value = e.v;
     s.connect(gain);
+    let pan;
     if (e.pan && Ctx.createStereoPanner) {
-      let p = Ctx.createStereoPanner();
-      p.pan.value = e.pan;
-      gain.connect(p);
-      p.connect(master);
-    } else gain.connect(master);
+      pan = Ctx.createStereoPanner();
+      pan.pan.value = e.pan;
+      gain.connect(pan);
+      pan.connect(sfxBus);
+    } else gain.connect(sfxBus);
+    // Every effect also excites the room. The return level follows the
+    // scene, so the console stays dry and the stone hall rings.
+    gain.connect(roomSend);
+    if (e.priority >= IMPACT) {
+      const level = hitLevel.gain;
+      level.cancelScheduledValues(at);
+      level.setTargetAtTime(0.74, at, 0.012);
+      level.setTargetAtTime(1, at + 0.14, 0.28);
+    }
     s.onended = () => {
       voices.delete(s);
       s.disconnect();
       gain.disconnect();
+      pan?.disconnect();
     };
     voices.add(s);
-    s.start(now + delay, offset, duration);
+    s.start(at, offset, duration);
   }
-  let lastPulse = -1;
+  let lastPulse = -1,
+    lastDuck = -1,
+    lastRoom = -1,
+    // Timeline time up to which cues are already scheduled during playback.
+    scheduled = -Infinity;
+  // How far ahead playback schedules cues, so each lands on its own frame
+  // instead of on the first frame drawn after it.
+  const LOOKAHEAD = 0.06;
   function score(t, from) {
     if (!Ctx || silent || audioUnavailable) return;
+    const clock = Ctx.currentTime;
     let intensity = S(t, 64, 74) * S(t, 117, 111);
     if (abs(lastPulse - intensity) > 0.018) {
       lastPulse = intensity;
-      pulseLevel.gain.setTargetAtTime(0.7 * intensity, Ctx.currentTime, 0.35);
+      pulseLevel.gain.setTargetAtTime(0.7 * intensity, clock, 0.35);
     }
-    if (t === from || abs(t - from) > 6) return;
-    let v = cues.filter((q) => (t > from ? q.t > from && q.t <= t : q.t < from && q.t >= t));
+    const duck = speechDuck(t, speech);
+    if (abs(lastDuck - duck) > 0.01) {
+      lastDuck = duck;
+      speechLevel.gain.setTargetAtTime(duck, clock, 0.09);
+    }
+    const wet = roomLevel(t);
+    if (abs(lastRoom - wet) > 0.006) {
+      lastRoom = wet;
+      roomReturn.gain.setTargetAtTime(wet, clock, 0.4);
+    }
+    if (t === from || abs(t - from) > 6) {
+      scheduled = -Infinity;
+      return;
+    }
+    const ahead = playing && t > from;
+    let v;
+    if (ahead) {
+      // Schedule every cue up to a little past this frame at its own time.
+      const lo = max(from, scheduled),
+        hi = t + LOOKAHEAD;
+      v = cues.filter((q) => q.t > lo && q.t <= hi);
+      scheduled = hi;
+    } else {
+      scheduled = -Infinity;
+      v = cues.filter((q) => (t > from ? q.t > from && q.t <= t : q.t < from && q.t >= t));
+    }
     if ((!playing && abs(t - from) > 0.42) || v.some((q) => q.priority >= 4))
       v = v.filter((q) => q.name !== "step");
     v.sort((a, b) => b.priority - a.priority || abs(a.t - t) - abs(b.t - t));
-    for (let j = 0; j < min(v.length, abs(t - from) > 0.8 ? 1 : 3); j++) effect(v[j], j * 0.014);
+    const latency = Ctx.outputLatency || Ctx.baseLatency || 0;
+    for (let j = 0; j < min(v.length, abs(t - from) > 0.8 ? 1 : 3); j++)
+      effect(v[j], ahead ? cueDelay(v[j].t, t, latency) : j * 0.014);
   }
   let W,
     H,
@@ -842,6 +955,7 @@ void main(){
   }
   let inStory = false;
   function hush() {
+    scheduled = -Infinity;
     for (let o of voices)
       try {
         o.stop();
@@ -1029,7 +1143,8 @@ void main(){
   });
   const device = hardware();
   startMix();
-  const [{ render, cues, bakeAhead }] = await Promise.all([story, device]);
+  const [{ render, cues, bakeAhead, speech: lines }] = await Promise.all([story, device]);
+  speech = lines;
   signal.throwIfAborted();
   // The camera track is only needed once the story starts. Bake it in
   // short slices while the cartridge goes in; a jump past the baked part
