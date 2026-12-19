@@ -197,8 +197,10 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
                 gain = Ctx.createGain();
               player.buffer = buf;
               player.loop = true;
-              player.loopEnd = min(72, buf.duration);
-              gain.gain.value = 0.78;
+              // Loop the whole recording. It is 2.8 dB hotter than the
+              // earlier score, so trim it to keep the same mix level.
+              player.loopEnd = i ? min(72, buf.duration) : buf.duration;
+              gain.gain.value = i ? 0.78 : 0.78 * 10 ** (-2.8 / 20);
               player.connect(gain);
               gain.connect(i ? pulseLevel : master);
               player.start(now);
@@ -1002,7 +1004,6 @@ void main(){
       "title.webp",
       "pressStart.png",
       "friends.webp",
-      "jaw.webp",
       "2.webp",
       "6.webp",
       "7.webp",

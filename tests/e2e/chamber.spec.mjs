@@ -132,11 +132,13 @@ test("one continuous Chamber mix, reactive effects, then a separate opt-in sound
   await expect(page.locator(READY + " #stage")).toBeVisible();
   // The score is scheduled without a click. If autoplay is blocked, a
   // gesture anywhere on the console resumes the same audio context.
-  await expect.poll(() => page.evaluate(() => window.beds.length)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.beds.length)).toBe(1);
+  // The score loops the whole recording.
+  expect(await page.evaluate(() => window.beds[0].loopEnd)).toBeCloseTo(await page.evaluate(() => window.beds[0].buffer.duration), 3);
   await page.locator("#stage").click();
   await expect
     .poll(() => page.evaluate(() => window.beds.map((node) => node.context.state)))
-    .toEqual(["running", "running"]);
+    .toEqual(["running"]);
   await page.keyboard.press("PageDown");
   await expect.poll(() => page.evaluate(() => window.effects.length)).toBeGreaterThan(0);
   await page.keyboard.press("ArrowDown");
@@ -155,10 +157,7 @@ test("one continuous Chamber mix, reactive effects, then a separate opt-in sound
   await expect(page.locator("#wordmark")).toBeHidden();
   await page.mouse.wheel(0, 145 * 80);
   await expect(page.locator("#top")).toHaveAttribute("data-lcd", "");
-  expect(await page.evaluate(() => window.beds.map((node) => node.context.state))).toEqual([
-    "running",
-    "running",
-  ]);
+  expect(await page.evaluate(() => window.beds.map((node) => node.context.state))).toEqual(["running"]);
   await expect(page.locator("#music-consent-title")).toHaveCount(0);
   await page.keyboard.press("End");
   await expect.poll(() => page.evaluate(() => window.beds[0].context.state)).toBe("closed");

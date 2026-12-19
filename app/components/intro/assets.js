@@ -74,8 +74,11 @@ export async function images(names, signal, { bitmap = false } = {}) {
 
 export function sounds(context, signal) {
   return Promise.all(
-    ["score.mp3", "pulse.mp3", "effects.mp3", "steps.pcm"].map(async (name) => {
-      // A missing effect must not silence the other three tracks.
+    // The score is the owner's Gringott Dungeon recording. It has no matching
+    // percussion loop, so that slot stays empty.
+    ["gringott-dungeon.mp3", null, "effects.mp3", "steps.pcm"].map(async (name) => {
+      if (!name) return null;
+      // A missing effect must not silence the other tracks.
       try {
         const bytes = await (await source(name, signal)).arrayBuffer();
         return name.endsWith(".pcm") ? new Uint8Array(bytes) : await context.decodeAudioData(bytes);
