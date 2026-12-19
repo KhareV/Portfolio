@@ -163,12 +163,14 @@ const skin = {
   b: "#55879c",
   l: "#80b6c8",
   h: "#c2e4e7",
-  w: "#f0fbef",
+  g: "#ffcc68",
+  t: "#ed785e",
 };
 const white = "#f7fff9";
 const flash = Object.fromEntries(Object.keys(skin).map((key) => [key, white]));
-const profile = ["..dddk.", ".blhhld", "blhwklk", "sbbllsd", ".dsssdk", "..kkkk."];
-const front = [".sblbs.", "kllhlbk", "kwlblwk", "kbbllbk", ".sbbbs.", "..kkk.."];
+const profile = ["..kkkk..", ".kblhlk.", "blhbkglk", "sbbskkld", "dsbblhhk", ".kdsddk.", "..kkkk.."];
+const front = ["..blb..", ".khlbk.", "klblblk", "kgklkgk", "kshlhsk", ".kbdbk.", "..kkk.."];
+const away = ["..kkk..", ".khlbk.", "klblblk", "kdblbdk", "ksblbsk", ".ksbsk.", "..dsd.."];
 // The cauldron, potion and coin share a palette and sit on a common baseline.
 const items = [
   [
@@ -276,7 +278,7 @@ export function drawPatrol({ c, at, dot, rect, stamp, shadowAt, queue }, path) {
       }
     }
   }
-  function slither(spine, lit) {
+  function slither({ spine, index, age }, lit) {
     const colors = lit ? flash : skin;
     // Paint the silhouette first to keep a continuous dark underside at turns.
     for (let i = 0; i < spine.length; i++) {
@@ -296,18 +298,33 @@ export function drawPatrol({ c, at, dot, rect, stamp, shadowAt, queue }, path) {
     }
     for (let i = 0; i < 23; i++) {
       const [x, y] = spine[i];
-      dot(x, y - (i < 20 ? 3 : 2), Math.cos((x + y) * 0.28) > 0.64 ? colors.h : colors.l);
+      // Keep the markings attached to the same links through each bend.
+      const ridge = y - (i < 20 ? 3 : 2);
+      dot(x, ridge, i % 6 < 2 ? colors.h : colors.l);
+      if (i % 6 === 3 && i < 20) dot(x, ridge + 1, colors.s);
     }
     const [x, y] = spine[0],
       dx = x - spine[4][0],
       dy = y - spine[4][1];
+    const phase = (path.time + index * 0.53) % 1.7;
+    // Stagger the flicks and retract the tongue before the impact flash.
+    const flick = age === null && phase < 0.18;
+    const extended = phase >= 0.04 && phase < 0.14;
     at(x, y - 2, () => {
       if (Math.abs(dx) < 2) {
-        c.scale(1, dy < 0 ? -1 : 1);
-        stamp(-3, -1, front, colors);
+        stamp(-3, dy < 0 ? -6 : -1, dy < 0 ? away : front, colors);
+        if (flick) {
+          if (dy < 0) c.scale(1, -1);
+          dot(0, 6, colors.t);
+          if (extended) stamp(-1, 7, [".t.", "t.t"], colors);
+        }
       } else {
         c.scale(dx < 0 ? -1 : 1, 1);
-        stamp(-2, -2, profile, colors);
+        stamp(-3, -3, profile, colors);
+        if (flick) {
+          dot(5, 1, colors.t);
+          if (extended) stamp(6, 0, [".t", "t.", ".t"], colors);
+        }
       }
     });
   }
@@ -318,12 +335,12 @@ export function drawPatrol({ c, at, dot, rect, stamp, shadowAt, queue }, path) {
       if (age >= pickup + 0.18) continue;
       if (age >= drop) {
         queue(age > pickup - flight ? hero[1] + 1 : y, () => loot(snake, x, y, hero));
-      } else if (age === null || age < impact) queue(y, () => slither(spine, false));
+      } else if (age === null || age < impact) queue(y, () => slither(snake, false));
       else {
         const elapsed = age - impact;
         // Two short reappearances after the full white contact frame.
         if (elapsed < 0.14 || (elapsed >= 0.24 && elapsed < 0.35) || (elapsed >= 0.4 && elapsed < 0.48))
-          queue(y, () => slither(spine, elapsed < 0.14 || elapsed >= 0.4));
+          queue(y, () => slither(snake, elapsed < 0.14 || elapsed >= 0.4));
       }
     }
   };
