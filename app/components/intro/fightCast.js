@@ -15,14 +15,14 @@ const S = (x, a, b) => smooth(Math.max(0, Math.min(1, (x - a) / (b - a))));
 
 export function characterFrames(make) {
   const painted = paintedFrames(make);
-  return (kind, view, mode, frame, speaking = false) => {
+  return (kind, view, mode, frame, speaking = false, poisoned = false) => {
     // "castAt" and "flickAt" are casting exposures from casting.js. Map each
     // to the painted cast's eight cels: wind up, hold through the release,
     // recover. A nearby target gets a short flick with the arm half out.
     if (mode === "castAt" || mode === "flickAt") {
       const age = castAge(frame), reach = mode === "flickAt" ? 3 : 7;
-      return painted(kind, view, "cast", Math.round(reach * S(age, -0.245, -0.01) * S(age, 0.395, 0.14)), Boolean(speaking));
+      return painted(kind, view, "cast", Math.round(reach * S(age, -0.245, -0.01) * S(age, 0.395, 0.14)), Boolean(speaking), poisoned);
     }
-    return painted(kind, view, mode, frame, Boolean(speaking));
+    return painted(kind, view, mode, frame, Boolean(speaking), poisoned);
   };
 }

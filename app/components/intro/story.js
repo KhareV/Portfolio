@@ -1,3 +1,5 @@
+import { pathSnakes, drawPatrol, release, impact } from "./pathSnakes.js";
+import { rockfall, rockImpacts, rockShake } from "./rockfall.js";
 import { castFrame } from "./casting.js";
 import { basiliskHead, enamel, hingeColumn, skinMap } from "./basilisk.js";
 import { airHalfTime, characterFrames, figureScale, jumpHeight, leapHalfTime, stepDistance } from "./fightCast.js";
@@ -11,6 +13,7 @@ export function createStory(ctx, A, make, math) {
   const blend = (p, q, t) => p.map((v, i) => mix(v, q[i], t));
   let c = ctx,
     T = 0,
+    sickness = 0,
     hero,
     cam,
     body = [],
@@ -43,14 +46,6 @@ export function createStory(ctx, A, make, math) {
   function sprite(im, x, y, w = im.width, h = im.height) {
     c.drawImage(im, round(x), round(y), w, h);
   }
-  // Light falls off smoothly, as in a pre-rendered scene: halos are
-  // filtered and placed on half pixels instead of stepping in blocks.
-  function glow(im, x, y, w = im.width, h = im.height) {
-    const smooth = c.imageSmoothingEnabled;
-    c.imageSmoothingEnabled = true;
-    c.drawImage(im, round(x), round(y), w, h);
-    c.imageSmoothingEnabled = smooth;
-  }
   function at(x, y, f) {
     c.save();
     c.translate(round(x), round(y));
@@ -61,7 +56,7 @@ export function createStory(ctx, A, make, math) {
     let canvas = make(w, h),
       prev = c;
     c = canvas.getContext("2d", options);
-    c.imageSmoothingQuality = "high";
+    c.imageSmoothingEnabled = false;
     f();
     c = prev;
     return canvas;
@@ -73,21 +68,22 @@ export function createStory(ctx, A, make, math) {
     makeEffects();
     makeHud();
   }
-  const ink = "#08060c";
   const drawHead = basiliskHead(make);
+  // Measurements and playback share immutable poses, including the wand tip.
   const frameFor = characterFrames(make);
-  // Wand positions measured while staging the fight use their own atlas,
-  // so they never change which sheet a pose on screen is drawn from.
-  const measureFor = characterFrames(make);
   function drawActor([x, y], kind, view, flip, mode, frame, alpha, measure) {
     const speaking = view >= 0 && words.some(([start, end, speaker, , sub]) =>
       speaker === kind && T >= start && T < end && speechFrame(T - start, sub));
-    const { source, tip } = (measure ? measureFor : frameFor)(kind, view, mode, frame, speaking);
+    const { source, tip } = frameFor(kind, view, mode, frame, speaking);
     if (!measure)
       at(x, y, () => {
         c.globalAlpha *= alpha;
         if (flip) c.scale(-1, 1);
-        c.drawImage(...source);
+        if (!kind && sickness) {
+          if (sickness < 1) c.drawImage(...source);
+          c.globalAlpha *= sickness;
+          c.drawImage(...frameFor(kind, view, mode, frame, speaking, true).source);
+        } else c.drawImage(...source);
       });
     const point = [round(x) + (flip ? -tip[0] - 1 : tip[0]), round(y) + tip[1]];
     if (!measure && kind === 0 && !/^(cast|flick)/.test(mode) && T < 113) {
@@ -126,7 +122,8 @@ export function createStory(ctx, A, make, math) {
     } else if (mode === "cast") frame = round(aim * 7);
     else if (mode === "reach") frame = clamp(round(bend * 8), 1, 6);
     else {
-      const blink = abs(((T + kind) % 3.83) - 1.6) < 0.055;
+      const line = words.find(([a, b, speaker]) => speaker === kind && T >= a && T < b);
+      const blink = line ? dialogueBlink(T - line[0]) : abs(((T + kind) % 3.83) - 1.6) < 0.055;
       frame = Number(sin(3.2 * T + kind) > 0.35) + 2 * Number(blink);
     }
     return drawActor([x, y], kind, view, flip, mode, frame, alpha, measure);
@@ -462,16 +459,26 @@ export function createStory(ctx, A, make, math) {
           return coverage[index] <= 1 && (surface[index] & 255) < hingeColumn + neckLength;
         });
         c.drawImage(head, -head.width / 2, -head.height / 2);
-        // Keep the bead visible through the turn, even on a rear view.
+        // A double flick just before the jaw opens for a strike.
+        const taste = pulse(f.bt, -1.16, -1.05, -1, -0.88) + pulse(f.bt, -0.88, -0.76, -0.72, -0.58);
+        if (taste > 0 && !f.ko && f.gape < 0.1) {
+          const mx = f.mouth[0] - round(x), my = f.mouth[1] - round(y - h);
+          const dx = f.side * cos(f.ang), dy = sin(f.ang);
+          const tx = mx + 10 * taste * dx, ty = my + 10 * taste * dy;
+          line("#742038", 1.5, mx, my, tx, ty);
+          for (const side of [-1, 1])
+            line("#db5655", 1, tx, ty, tx + taste * (4 * dx - side * 2 * dy), ty + taste * (4 * dy + side * 2 * dx));
+        }
+        // Keep the slime visible through the turn, even on a rear view.
         if (st > -0.4 && st < 0) {
           const build = S(st, -0.4, -0.03);
           const mx = f.mouth[0] - round(x), my = f.mouth[1] - round(y - h);
           c.save();
           c.globalAlpha *= build;
           c.globalCompositeOperation = "lighter";
-          glow(A.venomLight, mx - 10, my - 10, 20, 20);
+          sprite(A.venomLight, mx - 10, my - 10, 20, 20);
           c.restore();
-          venomBead(mx, my, build);
+          slime(mx, my, build * 0.74, PI / 2);
         }
       }),
     );
@@ -592,7 +599,7 @@ export function createStory(ctx, A, make, math) {
     rect(x + 4, y + 4, w - 8, 4, "#252338");
     rect(x + 3, y + 1, 4, 1, "#fffdf2");
   }
-  const maxHealth = 5;
+  const maxHealth = 10;
   function makeHud() {
     const skin = {
       w: "#fff4d3",
@@ -616,9 +623,9 @@ export function createStory(ctx, A, make, math) {
       "ihhhhhhiitshLrrlLthii.",
       "ihhhhhiitmmmtLlmmiih..",
       ".ihhhiitiiiiittiiiit..",
-      ".ihttiitLwwiitihwiLi..",
+      ".ihttiitLwwiitiiwwLi..",
       ".ihlssitLwgitltigwli..",
-      "..itsmitlsstllttllti..",
+      "..itsmitlsgtllttglti..",
       "...immstiiitllstiiit..",
       "....iitsslllsstllst...",
       "......itsslllllllt....",
@@ -631,12 +638,19 @@ export function createStory(ctx, A, make, math) {
     const face = {
       i: "#100c15", h: "#201b29", H: "#393041", m: "#693637",
       t: "#a65740", s: "#de8859", l: "#ffc38b", L: "#ffe1ae",
-      w: "#fffae0", g: "#39826d", r: "#af3226", a: "#691a24", y: "#eb9b41",
+      w: "#fffae0", g: "#206050", r: "#af3226", a: "#691a24", y: "#eb9b41",
     };
+    const sick = { ...face, m: "#394324", t: "#607533", s: "#9cb940", l: "#c9e565", L: "#e8f69a" };
+    A.faces = [face, sick].flatMap((tones) => [tones, { ...tones, w: tones.t, g: tones.m }]).map((palette) =>
+      layer(22, 22, () => stamp(0, 0, portrait, palette)),
+    );
     A.spells = [0, 1].map((fire) =>
       layer(43, 21, () => {
         jewel(0, 0, 21, 21);
         jewel(22, 0, 21, 21);
+        for (const left of [3, 25])
+          for (let y = 3; y < 18; y++)
+            for (let x = left + (y & 1); x < left + 15; x += 2) dot(x, y, "#aea4ca32");
         if (fire) {
           stamp(
             5,
@@ -749,26 +763,62 @@ export function createStory(ctx, A, make, math) {
       "iwi..iwwi........",
       ".i....ii.........",
     ];
-    const full = { i: "#180f19", w: "#fff1cf", h: "#e35532", r: "#b4301f", d: "#75202a" };
-    const empty = { i: "#110f19", w: "#8e8074", h: "#51403f", r: "#332831", d: "#231b29" };
-    A.health = Array.from({ length: maxHealth + 1 }, (_, hp) =>
-      layer(98, 22, () => {
-        stamp(0, 0, portrait, face);
-        for (let i = 0; i < maxHealth; i++) {
-          const x = 22 + i * 14;
-          stamp(x, 4, charge, { i: full.i, w: full.i });
-          stamp(x, 3, charge, i < hp ? full : empty);
-        }
+    const full = { i: "#180f19", w: "#fff1cf", h: "#f66e37", r: "#ca3922", d: "#85202a" };
+    const empty = { i: "#110f19", w: "#d3c7b3", h: "#615356", r: "#332831", d: "#231b29" };
+    A.health = [empty, full].map((palette) =>
+      layer(17, 16, () => {
+        stamp(0, 1, charge, { i: full.i, w: full.i });
+        stamp(0, 0, charge, palette);
       }),
     );
   }
+  const chargeColors = [
+    ["#34649f", "#75bfee", "#edfaff", "#a2d8ff", "#618bdd"],
+    ["#a4331a", "#ed611b", "#ffe38d", "#ffb121", "#eb5011"],
+  ];
+  // The LCD gauge and the growing spell share the same 45 charge steps.
+  function wandCharge([x, y], q, fire) {
+    if (q <= 0) return;
+    const colors = chargeColors[+fire];
+    const radius = 1 + round(8 * q);
+    const glow = 3 * radius;
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha *= 0.7 * q;
+    sprite(fire ? A.shine : A.frost, x - glow, y - glow, glow * 2, glow * 2);
+    c.restore();
+    for (let i = 0; i < 10; i++) {
+      const angle = i * PI / 5 + T * 5;
+      const r = radius + (i % 2) * q * 2;
+      dot(x + cos(angle) * r, y + sin(angle) * r, colors[i % 4 + 1]);
+    }
+    bossSpark(x, y, radius, fire);
+  }
   function hud(boss, hp, q, fire = true) {
-    sprite(A.health[hp], 2, 1);
+    const blink = +(T % 4.7 < 0.105 || coughAt(nearEvent(wounds, T)) > 0.5);
+    sprite(A.faces[blink], 1, 0);
+    if (sickness) {
+      c.save();
+      c.globalAlpha *= sickness;
+      sprite(A.faces[2 + blink], 1, 0);
+      c.restore();
+    }
+    for (let i = 0; i < maxHealth; i++) sprite(A.health[+(i < hp)], 21 + i * 14, 3);
     sprite(A.spells[+fire], 195, 1);
+    if (passage.active?.age === null) {
+      jewel(53, 138, 134, 18);
+      lettering("X or click to cast", 143, "#ffe6a8", 61, 1);
+      for (const { index, age } of passage.snakes) {
+        const x = 159 + index * 8;
+        const color = age === null ? "#88c9da" : "#514958";
+        rect(x, 145, 5, 3, color);
+        rect(x + 1, 144, 3, 5, color);
+        if (age === null) dot(x + 1, 145, "#efffff");
+      }
+    }
     jewel(224, 24, 13, 53);
     let n = round(45 * q);
-    for (let i = 0; i < 5; i++)
-      rect(228 + i, 73 - n, 1, n, ["#a4331a", "#ed611b", "#ffe38d", "#ffb121", "#eb5011"][i]);
+    for (let i = 0; i < 5; i++) rect(228 + i, 73 - n, 1, n, chargeColors[+fire][i]);
     for (let j of [39, 50, 61]) {
       dot(226, j, "#ffdda1");
       dot(234, j, "#ffdda1");
@@ -808,26 +858,21 @@ export function createStory(ctx, A, make, math) {
     [45, -44, 62],
     [47, -48, 55],
     [50, -48, 55],
-    [51, -30, 59],
-    [53, -30, 59],
-    [55, -11, 36],
-    [57, -11, 36],
-    [59, -45, 23],
-    [61, -45, 23],
+    [52, -34, 51],
+    [53, -34, 51],
+    [55, -16, 40],
+    [61.5, -16, 40],
     [63, -26, 50],
     [65, -26, 50],
     [67, 1, 12],
     [113, -6, 52],
-    [114.9, -64, 62],
-    [116, -64, 62],
-    [118, -26, 31],
-    [120, -48, 52],
-    [123, -48, 52],
-    [125, -36, 58],
-    [126, -36, 58],
-    [128, 0, 86],
-    [130, 0, 95],
-    [155, 0, 95],
+    [114.9, -48, 59],
+    [117.8, -48, 59],
+    [119.2, -61, 62],
+    [126.65, -61, 62],
+    [128, 10, 86],
+    [130, 12, 95],
+    [155, 12, 95],
   ];
 
   const shots = [
@@ -842,41 +887,33 @@ export function createStory(ctx, A, make, math) {
     [107.37, 0],
     [111.49, 1],
   ];
-  const spit = [76.12, 80.42, 85.53, 90.05, 94.46, 100.1, 104.65],
-    rocks = [79.6, 90.6, 99, 105.1, 109.2];
+  const spit = [76.12, 80.42, 85.53, 90.05, 94.46, 100.1, 104.65];
   const gin = [-80, 64],
-    book = [-50, 32],
+    book = [-95, 22],
     tom = [
-      [48, -50, 32],
-      [50, -50, 32],
-      [52, 5, 12],
-      [54, 5, 12],
-      [57, 32, 32],
-      [59.2, 32, 32],
-      [62, 7, 10],
-      [64, 7, 10],
-      [66, 19, 9],
-      [114, 19, 9],
-      [116, -50, 32],
+      // The memory materialises facing Harry and holds his gaze as he speaks.
+      [48, 12, 16],
+      [66.3, 12, 16],
+      [113, 19, 9],
+      [113.5, -10, 26],
+      [117.8, -10, 26],
     ],
     girl = [
       [0, ...gin],
-      [123.8, ...gin],
-      [125.1, -61, 59],
-      [126.4, -61, 59],
-      [128.6, -21, 83],
-      [130, -20, 95],
+      [126.8, ...gin],
+      [128.6, -14, 83],
+      [130, -12, 95],
     ];
   const words = [
-    [37.6, 40.45, 0, "Open...", "Let me through."],
-    [46.8, 49.7, 0, "Ginny! Can you hear me?"],
-    [50.45, 54.3, 1, "She told my diary everything.", "Even how to bring you here."],
-    [55, 58.4, 0, "Tom Riddle?", "Get away from her!"],
-    [59, 62.3, 1, "Her strength is mine now.", "Listen, Harry."],
-    [62.6, 65.8, 1, "The Chamber is open.", "The Basilisk can hear you."],
-    [114.7, 117.2, 1, "The ink... it’s fading!"],
-    [120.7, 123.3, 2, "Harry? Is it really over?"],
-    [123.6, 126.65, 0, "It’s over, Ginny.", "Let’s get you home."],
+    [37.6, 40.45, 0, "Open...", "Come on, open!"],
+    [46.8, 49.7, 0, "Ginny, it’s Harry.", "Squeeze my hand."],
+    [50.45, 54.3, 1, "She wrote to me, Harry.", "I wrote back."],
+    [55, 58.4, 0, "She’s barely breathing!", "What did you do to her?"],
+    [59, 62.3, 1, "I lent her an ear.", "She lent me her life."],
+    [62.6, 65.8, 1, "Basilisk...", "Leave the girl. Take him."],
+    [114.7, 117.2, 1, "No! Not the diary!", "Potter, stop!"],
+    [120.7, 123.3, 2, "I threw it away, Harry.", "I swear I did."],
+    [123.6, 126.65, 0, "I know. I found it.", "Come on. I’ve got you."],
   ];
   // Hermite splines round moving corners without adding a pause at every marker.
   const tracks = new Map();
@@ -972,6 +1009,9 @@ export function createStory(ctx, A, make, math) {
       aim += w * atan2(sin(prior - aim), cos(prior - aim));
     }
     if (!moving || prep || kneel > 0.18) dir = aim;
+    // Keep a speaking face visible as the actor settles after a turn.
+    if (!moving && t > 45 && words.some(([a, b, k]) => t >= a && t < b && kind === k))
+      dir = aimAt[0] < p[0] ? PI * 0.75 : PI * 0.25;
 
     let pose = "idle";
     if (prep) pose = "cast";
@@ -998,15 +1038,15 @@ export function createStory(ctx, A, make, math) {
     }
     let talk = S(t, 43.5, 45.8) * S(t, 66.76, 65.15);
     fx = mix(fx, -22, talk);
-    fy = mix(fy, 46 - 6 * S(t, 49.5, 52), talk);
+    fy = mix(fy, 46 - 6 * S(t, 48.85, 50.35), talk);
     let look = S(t, 65.84, 68.45) * S(t, 73.6, 69.25);
     fx = mix(fx, 0, look);
     fy = mix(fy, -56, look);
     const cutaway = S(t, 112.18, 114.58);
     fx = mix(fx, -28, cutaway);
     fy = mix(fy, 43, cutaway);
-    let rescue = S(t, 116.3, 119.94);
-    return [mix(fx, clamp(x + 3, -29, 29), rescue), mix(fy, y - 12, rescue)];
+    let rescue = S(t, 117.72, 119.94);
+    return [mix(fx, clamp(x + 3, -29, 29) * S(t, 129.8, 126), rescue), mix(fy, y - 12, rescue)];
   }
 
   function camera(t) {
@@ -1378,12 +1418,16 @@ export function createStory(ctx, A, make, math) {
       clamp(fy, -30, 18),
     ];
   }
+  function coughAt(age) {
+    return max(pulse(age, 0.29, 0.4, 0.44, 0.6), pulse(age, 0.64, 0.74, 0.79, 0.96));
+  }
   function fighters(t, f, beat, age, fire, mark, q) {
     let hop = nearEvent(leaps, t),
       height = jumpHeight(hop),
       leaping = abs(hop) < leapHalfTime;
     let hurt = nearEvent(wounds, t),
-      stun = pulse(hurt, 0, 0.08, 0.16, 0.44),
+      stun = pulse(hurt, 0, 0.08, 0.16, 0.31),
+      cough = coughAt(hurt),
       x = hero[0],
       y = hero[1];
     let pre = !!beat && age >= -0.57 && age < 0.415,
@@ -1420,6 +1464,17 @@ export function createStory(ctx, A, make, math) {
         wand = duelPose(hero, dodge, "jump", u(hop, -leapHalfTime, leapHalfTime));
       } else if (pre) {
         wand = castPose(hero, beat, age);
+      } else if (cough > 0.04) {
+        const side = action(t - hurt).skull[0] < x ? -1 : 1;
+        wand = drawActor(hero, 0, 0, side < 0, "cough", round(7 * cough), 1, false);
+        const breath = hurt < 0.62 ? hurt - 0.37 : hurt - 0.71;
+        if (breath > 0) {
+          for (let i = 0; i < 5; i++) {
+            const dx = 11 + breath * (28 + i * 6);
+            dot(x + side * dx, y - 26 + (i - 2) * (1 + breath * 5) - breath * 9,
+              i % 2 ? "#ddee87" : "#a2c447");
+          }
+        }
       } else if (t >= 99.72 && t < 100.63) {
         // The close pass crosses overhead. Hold the look upstage
         // through release instead of turning with subpixel foot drift.
@@ -1428,22 +1483,15 @@ export function createStory(ctx, A, make, math) {
       } else if (brace > 0.05) {
         wand = duelPose(hero, dodge, "brace", brace);
       } else wand = gait(route, t, mark);
-      if (pre && age < 0 && stun < 0.05 && !leaping) {
-        bossSpark(...wand, 2 + q * 4, fire);
-        for (let i = 0; i < 4; i++) {
-          let a = i * 1.57 + t * 6,
-            r = 2 + 8 * (1 - q);
-          dot(wand[0] + cos(a) * r, wand[1] + sin(a) * r, fire ? "#ffe599" : "#bce3ff");
-        }
-      }
+      if (beat && age < 0) wandCharge(wand, q, fire);
       if (flash && beat) {
         c.globalCompositeOperation = "lighter";
         c.globalAlpha = 0.46 * S(abs(age), 0.15, 0);
-        glow(fire ? A.shine : A.frost, wand[0] - 17, wand[1] - 17, 34, 34);
+        sprite(fire ? A.shine : A.frost, wand[0] - 17, wand[1] - 17, 34, 34);
       }
       c.restore();
       if (hurt >= 0 && hurt < 0.41) {
-        scatter([x, y - 17], hurt / 0.41, ["#b4bd53", "#e1e880", "#e9a34e"], 13);
+        scatter([x, y - 17], hurt / 0.41, ["#9ec42d", "#e1ef81", "#558220"], 16);
       }
     });
     if (f.bt > 0 && f.bt < 0.36) {
@@ -1451,37 +1499,49 @@ export function createStory(ctx, A, make, math) {
       scatter([pos[0], pos[1] + 5], f.bt / 0.36, ["#d4d5b2", "#acb796", "#707967"], 11);
     }
   }
-  const venomColors = {
-    d: "#1a2b2a", s: "#4e6425", g: "#90b92c", y: "#d6ec52", w: "#ffffc0",
-  };
-  const drops = [
-    ["dgd", "dyd", ".d."],
-    [".ddd.", "dwygd", "dyygd", "dggsd", ".ddd."],
-    ["..ddd..", ".dyygg.", "dywwygd", "dyyggsd", "dgggsdd", ".dssd..", "..dd..."],
-  ];
-  function venomBead(x, y, size) {
+  // Project the trailing slime along the flight tangent. The lower lobes
+  // sag in world space, including as the projectile turns downwards.
+  function slime(x, y, size, angle = 0) {
     if (size < 0.08) return;
-    const n = min(2, floor(size * 3));
-    stamp(round(x) - n - 1, round(y) - n - 1, drops[n], venomColors);
+    at(x, y, () => {
+      c.scale(size, size);
+      const wobble = sin(T * 22);
+      c.save();
+      c.rotate(angle);
+      poly("#23331a", -13, -1, -7, -1.5, -4, -3.6, 1, -4, 5, -2, 6, 1, 4, 3, 0, 4, -4, 2, -8, 2);
+      poly("#85ac25", -12, -0.6, -4, -2, -1, -3.5, 4, -2, 5, 0, 2, 2.6, -2, 2, -6, 1);
+      poly("#d4ec48", -9, -0.6, -1, -3, 4, -1.5, 1, 0.6, -4, 0);
+      ellipse(-1, -1.8, 2, 0.8, "#fcffac");
+      ellipse(-6, 1, 2.8, 1.6 + wobble * 0.5, "#8aa919");
+      ellipse(-15, wobble, 1.7, 0.9, "#c6e452");
+      c.restore();
+      ellipse(-1, 2, 1.7, 2.4 + wobble, "#779322");
+      ellipse(2, 1, 1.2, 2.1 - wobble, "#c1d734");
+    });
   }
-  // Keep a shaded meniscus on the stone after the splash collapses.
   function puddle([x, y], age, fade) {
     if (!fade) return;
-    const spread = S(age, 0, 0.14);
-    const w = round((3 + 6 * spread) * fade);
-    if (!w) return;
-    rect(x - w, y, 2 * w, 2, "#364727ac");
-    rect(x - w + 2, y + 2, max(1, 2 * w - 5), 1, "#536428ae");
-    rect(x - w + 1, y - 1, 2 * w - 2, 2, "#89a327cf");
-    if (w < 4) return;
-    rect(x - w + 3, y - 2, w, 1, "#98bc25d9");
-    rect(x - w + 2, y - 1, 3, 1, "#e5ef67");
-    dot(x + w - 3, y, "#d6e456");
-    const bubble = floor(age * 10) % 6;
-    if (bubble < 3) {
-      rect(x + 1, y - 2 - bubble, 2, 2, "#adc530");
-      dot(x + 1, y - 2 - bubble, "#f6ffad");
-    }
+    at(x, y, () => {
+      c.scale((0.36 + 0.64 * S(age, 0, 0.22)) * fade, fade);
+      for (const [dx, dy, r] of [
+        [0, 0, 10],
+        [-7, -2, 5],
+        [6, 2, 6],
+        [-3, 3, 5],
+        [10, -2, 3],
+      ]) {
+        ellipse(dx, dy + 0.9, r, r * 0.5, "#364823d9");
+        ellipse(dx, dy, r, r * 0.48, "#89a522");
+        ellipse(dx - r * 0.38, dy - 0.17 * r, r * 0.32, 0.53, "#e0eb67");
+      }
+      for (let j = 0; j < 4; j++) {
+        const f = (age * 2 + j * 0.29) % 1;
+        const r = 1.4 * sin(f * PI),
+          x = j * 4 - 6;
+        ellipse(x, -f * 6, r, r, "#bcd635");
+        ellipse(x - 0.3, -f * 6 - 0.45, r * 0.55, r * 0.4, "#fcffad");
+      }
+    });
   }
   function venom(t, foe) {
     for (let v of volleys) {
@@ -1500,18 +1560,17 @@ export function createStory(ctx, A, make, math) {
           let p = pos(k),
             b = pos(clamp(k - 0.054));
           ellipse(p[0], ground, 4, 2, "#19231e6b");
-          // Until the bead clears the jaw, draw above the projected
+          // Until the slime clears the jaw, draw above the projected
           // snout even on a strike directed upstage.
           const depth = ground + (connect ? 8 : 0);
           const snout = foe.y + sin(foe.ang) * 12;
           queue(f < 0.2 ? max(depth, snout + 1) : depth, () => {
             if (f > 0.1) {
               const tail = pos(clamp(k - 0.105));
-              dot(...tail, "#b0c63b");
-              rect(...b, 2, 2, "#537329");
-              dot(...b, "#bbd644");
+              ellipse(tail[0], tail[1] + 3 + sin(f * 27), 1.35, 1.7, "#abcb34");
+              ellipse(b[0], b[1] + 4, 0.8, 1.15, "#e1f363");
             }
-            venomBead(...p, 1);
+            slime(...p, 1, atan2(p[1] - b[1], p[0] - b[0]));
           });
         } else {
           const r = S(f, 3.1, 2.04) * (connect ? S(f, 1.25, 1.54) : 1);
@@ -1585,7 +1644,7 @@ export function createStory(ctx, A, make, math) {
     c.save();
     c.globalCompositeOperation = "lighter";
     c.globalAlpha = strength * 0.46;
-    glow(fire ? A.shine : A.frost, x - w / 2, y + height - w / 4, w, round(w / 2));
+    sprite(fire ? A.shine : A.frost, x - w / 2, y + height - w / 4, w, round(w / 2));
     c.restore();
   }
 
@@ -1648,7 +1707,7 @@ export function createStory(ctx, A, make, math) {
       c.save();
       c.globalCompositeOperation = "lighter";
       c.globalAlpha = 0.34;
-      glow(fire ? A.shine : A.frost, head[0] - 14, head[1] - 14, 28, 28);
+      sprite(fire ? A.shine : A.frost, head[0] - 14, head[1] - 14, 28, 28);
       c.restore();
       if (beat.boss && age > 0.036) {
         bolt(head, start, p, fire);
@@ -1678,7 +1737,7 @@ export function createStory(ctx, A, make, math) {
         c.save();
         c.globalCompositeOperation = "lighter";
         c.globalAlpha = 0.85 * (1 - k / 0.48);
-        glow(fire ? A.shine : A.frost, p[0] - 18, p[1] - 18, 36, 36);
+        sprite(fire ? A.shine : A.frost, p[0] - 18, p[1] - 18, 36, 36);
         c.restore();
         bossSpark(...p, max(3, 14 * (1 - k * 2)), fire);
         // Ice fractures into long needles. Cinders spread over a
@@ -1768,7 +1827,7 @@ export function createStory(ctx, A, make, math) {
     J: [7, 2, 2, 2, 2, 18, 12],
     K: [17, 18, 20, 24, 20, 18, 17],
     L: [16, 16, 16, 16, 16, 16, 31],
-    M: [17, 27, 21, 21, 17, 17, 17],
+    M: [65, 99, 85, 73, 65, 65, 65],
     N: [17, 25, 21, 19, 17, 17, 17],
     O: [14, 17, 17, 17, 17, 17, 14],
     P: [30, 17, 17, 30, 16, 16, 16],
@@ -1778,7 +1837,7 @@ export function createStory(ctx, A, make, math) {
     T: [31, 4, 4, 4, 4, 4, 4],
     U: [17, 17, 17, 17, 17, 17, 14],
     V: [17, 17, 17, 17, 17, 10, 4],
-    W: [17, 17, 17, 21, 21, 21, 10],
+    W: [65, 65, 65, 73, 73, 73, 54],
     X: [17, 17, 10, 4, 10, 17, 17],
     Y: [17, 17, 10, 4, 4, 4, 4],
     Z: [31, 1, 2, 4, 8, 16, 31],
@@ -1794,7 +1853,7 @@ export function createStory(ctx, A, make, math) {
     j: [1, 0, 3, 1, 1, 1, 1, 1, 6],
     k: [8, 8, 9, 10, 12, 10, 9],
     l: [6, 2, 2, 2, 2, 2, 7],
-    m: [0, 0, 26, 21, 21, 21, 21],
+    m: [0, 0, 118, 73, 73, 73, 73],
     n: [0, 0, 30, 17, 17, 17, 17],
     o: [0, 0, 14, 17, 17, 17, 14],
     p: [0, 0, 30, 17, 17, 17, 30, 16, 16],
@@ -1804,7 +1863,7 @@ export function createStory(ctx, A, make, math) {
     t: [4, 4, 15, 4, 4, 4, 3],
     u: [0, 0, 17, 17, 17, 17, 15],
     v: [0, 0, 17, 17, 17, 10, 4],
-    w: [0, 0, 17, 17, 21, 21, 10],
+    w: [0, 0, 65, 65, 73, 73, 54],
     x: [0, 0, 17, 10, 4, 10, 17],
     y: [0, 0, 17, 17, 17, 17, 15, 1, 14],
     z: [0, 0, 31, 2, 4, 8, 31],
@@ -1814,13 +1873,13 @@ export function createStory(ctx, A, make, math) {
     "!": [1, 1, 1, 1, 1, 0, 1],
     "?": [14, 17, 1, 2, 4, 0, 4],
   };
-  function lettering(str, y, tone, left = 51, spacing = 1, weight = 1) {
+  function lettering(str, y, tone, left = 51, weight = 2) {
     for (let shade of [1, 0]) {
       let x = left;
       for (let ch of str) {
         const rows = letterRows[ch];
         if (!rows) {
-          x += 3 + spacing;
+          x += 4;
           continue;
         }
         const w = 32 - Math.clz32(max(...rows));
@@ -1828,7 +1887,7 @@ export function createStory(ctx, A, make, math) {
           for (let i = 0; i < w; i++)
             if (rows[j] & (1 << (w - 1 - i)))
               rect(x + i + shade, y + j + shade, weight, 1, shade ? "#060712" : tone);
-        x += w + spacing + weight - 1 + (w === 1 ? 1 : 0);
+        x += w + weight + (w === 1 ? 1 : 0);
       }
     }
   }
@@ -1842,17 +1901,147 @@ export function createStory(ctx, A, make, math) {
     }
   }
 
+  function dialogueBlink(age) {
+    return abs(age - 1.37) < 0.062;
+  }
   function speechFrame(age, sub) {
     return age < (sub ? 2.36 : 1.56) && sin(age * 23 + sin(age * 5) * 2) > 0.06;
   }
   function paintSpeech(k, str, sub) {
-    box(8, 107, 224, 49, "#171420ed");
-    for (let j = 111; j < 153; j += 2)
-      for (let i = 12 + ((j >> 1) % 2); i < 229; i += 2) dot(i, j, "#c7b49822");
-    rect(13, 113, 34, 34, "#b4a48c");
-    lettering(["Harry", "Tom Riddle", "Ginny"][k], 113, "#ffd379");
-    lettering(str, 125, "#fff9e5");
-    if (sub) lettering(sub, 137, "#fff9e5");
+    box(8, 107, 224, 49, "#0b0a13cf");
+    for (let j = 110; j < 153; j++)
+      for (let i = 12 + (j % 2); i < 228; i += 2) dot(i, j, "#958ca538");
+    rect(13, 114, 34, 34, "#b4a48c");
+    lettering(["Harry", "Tom Riddle", "Ginny"][k], 113, "#ffd582");
+    lettering(str, 125, "#fffaf0");
+    if (sub) lettering(sub, 136, "#fffaf0");
+  }
+
+  // Portrait coordinates are local to the supplied 32px faces. Keep the
+  // lids independent of the lips, including when a blink falls mid-word.
+  const expressions = {
+    tense: ["tllllllt", "ltmmmmfl", "lfsssslL"],
+    soft:  ["tllllllt", "lmtlltml", "lfmmmmlL"],
+    worried: ["tllllllt", "llsmmstl", "lfmssmlL"],
+    speak: ["tllllllt", "ltmddmtl", "lfmppmlL"],
+    round: ["tllllllt", "llmddmll", "lftmmtlL"],
+    gasp: ["tltmmtlt", "llmddmll", "lfmppmll", ".lfmml.."],
+  };
+  const portraitInk = {
+    d: "#3c1523", m: "#783332", p: "#df7763", s: "#e99871", t: "#ffbc85",
+    f: "#ffcf99", l: "#ffd69e", L: "#ffddaf", b: "#49272a",
+  };
+  // Riddle holds his chin high until the fang hits the diary. His pupils
+  // drop to the page first, then the ink starts eating into his outline.
+  const memoryInk = {
+    x: "#100e1b", h: "#211b28", l: "#3d3038", a: "#645058",
+    s: "#995e50", t: "#d09270", f: "#f5ca9f", L: "#ffe5bd",
+    w: "#fffbe1", i: "#50353a", m: "#763533", p: "#d97a66",
+    g: "#164344", G: "#418475", v: "#adcdbe", d: "#303144",
+  };
+  function riddlePortrait(blink, phrase) {
+    const panic = T > 114;
+    const command = T >= 62.6 && !panic;
+    rect(0, 0, 32, 32, "#203437");
+    for (let i = 0; i < 60; i++)
+      rect(R(i, 1) * 32, 2 + 3 * (i % 10), 1 + R(i, 2) * 5, 1, "#345251");
+    stamp(0, 0, [
+      ".............xxxxxxxxx",
+      "..........xxxhhllllhhhxxx",
+      ".......xxxhhllaallllhhhhxx",
+      "......xhhlllllhhhhhhlllhhhx",
+      "....xxhlllhhhxxxxhhhhhallhhx",
+      "...xhlllhhxxxhhhhhhxxhlllhhx",
+      "...xhlhhxxhhlllhhhxxxhhllhhx",
+      "..xhlhhxhlllhhhxxstttxxhhxxx",
+      "..xlhhhllhhhxxstfffLLLtxxxhx",
+      "..xlhhlhhhxxstfffLLLLLLftxhx",
+      "..xhhhhhxxsttfffffLLLLLLfxhx",
+      "..xhhhhhxsttffffffLLLLLLftxx",
+      "..xxhhxxsttffffffLLLLLLLftx",
+      "...xhhxxsttfffffffLLLLLLftx",
+      "...xhhxssttffffffftfLLLfftx",
+      "...xhxstsstffffffftfLLLfftx",
+      "....xstftstttffffftfLLLfftx",
+      "....xstststtttfffftfLLLfft",
+      ".....xstssttfffffftffLLLft",
+      "......xsftstffLLLfttffLLft",
+      ".......xsssttfffLfssttffft",
+      ".......xxsssttffffttfffft",
+      "......xxxssssttffffffffft",
+      "......xxttssssttfffffffft",
+      ".....xxxtttssssttfffffft",
+      "....xhdxsttttsssttffffftx",
+      "...xhdhxxstttttssstffftxx",
+      "..xxdhlhxvstttttssstttxvhx",
+      ".xxdhhlhxvwvsttttsxvvwvdhxx",
+      "xxdhhhhlxvwwwvssxGGxvwdhhhdxx",
+      "xdhhhhhhlxvwwwwxgGGgxvhhhhdhhxxx",
+      "hhhhhhhhhxxvwwxvgGGgxhhhhhhhhhhh",
+    ], memoryInk);
+    stamp(10, 12, panic
+      ? [".....hxx....xx..", "..hxxxtt....txxh", ".htttt.......ttx"]
+      : command
+        ? ["xx.............x", ".hxxxx.......xxx", "...tthxx...xxxtt"]
+        : ["..xxxx........xx", ".htthxxx....xxxt", ".....ttt....tt.."], memoryInk);
+    stamp(11, 15, blink
+      ? ["...............", ".hxxxxxx...xxxx", "..ttttt....tttt"]
+      : panic
+        ? [".xxxxxxx...xxxx", "xwwwwwww..twwww", ".wwixxww...wixw", "..tiiit....tiit"]
+        : [".xxxxxxx...xxxx", "..wwwxxw...wwix", "..twwixw...wwix"], memoryInk);
+    stamp(15, 22, panic
+      ? ["...smmms", "..mxxxxxm", "..mxpppxm", "...smmms"]
+      : phrase
+        ? [".smmmmm", "..mxxm.", "...pp.."]
+        : command ? ["..mmmmm", "...ttt."] : ["m......m", ".mmmmmm.", "...ttt.."], memoryInk);
+    if (panic) {
+      for (let i = 0; i < 70 * S(T, 115, 117.2); i++) {
+        const x = R(i, 6) * 30;
+        rect(x, 32 - R(i, 8) * (x < 11 ? 32 : 10), 1 + (i % 3), 1, "#203437");
+      }
+    }
+  }
+  function portrait(k, age, blink, phrase) {
+    if (k === 1) return riddlePortrait(blink, phrase);
+    const gentle = k === 0 && T > 120;
+    let mouth = "tense";
+    if (gentle) mouth = "soft";
+    if (k === 2) mouth = "worried";
+    if (phrase) {
+      if (k === 0 && age < 0.46) mouth = "gasp";
+      else mouth = sin(age * 12) > 0.4 ? "round" : "speak";
+    }
+    c.drawImage(A.friends, blink ? 32 : 0, ((k + 2) % 3) * 32, 32, 32, 0, 0, 32, 32);
+    stamp(k === 2 ? 7 : 17, 22, expressions[mouth], portraitInk);
+    if (k === 2) {
+      // Copper brows rise toward the bridge of the nose.
+      stamp(4, 12, ["...bb....bb...", ".bbst....tsbb.", "..st......ts.."], portraitInk);
+      for (const [x, y] of [[5, 20], [7, 21], [9, 20], [15, 20], [17, 21], [19, 20]])
+        dot(x, y, "#bb6240");
+      stamp(3, 26, ["..tt..tt", ".tffttfft", "tffftffft", "tfstftstf", "stftftfts", ".stststs"], portraitInk);
+      if (!blink) {
+        dot(18, 19, "#fffbe5");
+        dot(18, 20 + Math.floor(age * 2), "#91cbd2");
+      }
+    } else {
+      // A lifted inner brow when Harry calls out, relaxed after the rescue.
+      if (T >= 55 && T < 59) stamp(11, 11, ["bb.............b", "..bbb........bb.", ".....bbb...bb..."], portraitInk);
+      else if (!gentle) stamp(14, 11, ["...bb......", ".bbsf....b.", "btff.....sb"], portraitInk);
+      stamp(19, 9, ["..m", ".m.", ".mm", "..m"], portraitInk);
+      dot(13, 14, "#b9cdd4");
+      dot(23, 15, "#b9cdd4");
+    }
+    if (blink) return;
+    const iris = ["#267862", "#483345", "#8e4425"][k];
+    const glint = ["#79b796", "#82645b", "#cc8149"][k];
+    for (const x of k === 2 ? [6, 15] : [16, 25]) {
+      const y = k === 2 ? 18 : 19;
+      rect(x - 1, y - 1, 3, 1, "#211725");
+      rect(x - 1, y, 2, 1, iris);
+      dot(x - 1, y - 1, iris);
+      dot(x - 1, y - 2, "#fffbe5");
+      dot(x, y, glint);
+    }
   }
 
   function speech(k, str, sub) {
@@ -1862,22 +2051,8 @@ export function createStory(ctx, A, make, math) {
         layer(240, 160, () => paintSpeech(k, str, sub)),
       );
     sprite(A.dialog.get(str), 0, 0);
-    {
-      let age = T - words.find((a) => a[3] === str)[0],
-        blink = abs(age - 1.37) < 0.062,
-        phrase = speechFrame(age, sub);
-      c.drawImage(
-        A.friends,
-        (blink ? 1 : phrase ? 2 : T > 114 && k === 1 ? 3 : 0) * 32,
-        ((k + 2) % 3) * 32,
-        32,
-        32,
-        14,
-        114,
-        32,
-        32,
-      );
-    }
+    const age = T - words.find((a) => a[3] === str)[0];
+    at(14, 115, () => portrait(k, age, dialogueBlink(age), speechFrame(age, sub)));
     if (floor(T * 3) % 2) poly("#fbe9bc", 219, 147, 225, 147, 222, 150);
   }
   function prop(id, x, y, flip = 0, alpha = 1) {
@@ -1889,11 +2064,7 @@ export function createStory(ctx, A, make, math) {
       if (flip) c.scale(-1, 1);
       ellipse(2, -5, im.width * 0.52, im.width * 0.18, "#17171848");
       sprite(im, -im.width / 2, -im.height);
-      if (id === 6) {
-        let t = floor(T * 9);
-        for (let i = 0; i < 4; i++) dot(-4 + R(t, i) * 8, -39 - R(i, t) * 7, "#ffce35");
-        poly("#ffe67b", -3, -31, 1 + 2 * sin(t), -36 - R(4, t) * 6, 3, -31);
-      }
+      if (id === 6) hearth(0, -29, T + x * 0.91, 1.45);
     });
   }
   function queue(y, f) {
@@ -1910,13 +2081,38 @@ export function createStory(ctx, A, make, math) {
     sprite(img, x - w / 2, y - w / 2, w, w);
     c.restore();
     for (let i = -1; i <= 1; i++) {
-      let h = round((3 + R(z + i, x) * 6) * size),
-        j = x + i * 2;
-      poly("#ff8a1a", j - 2, y + 1, j + R(z + i, y) * 3 - 1.5, y - h, j + 2, y + 1);
-      poly("#fff5aa", j - 1, y + 1, j, y - h * 0.61, j + 1, y + 1);
+      let h = round((4 + R(z + i, x) * 5 + (i === 0 ? 2 : 0)) * size),
+        j = x + i * 2 + 0.9 * sin(7 * t + i);
+      const wind = sin(t * 5 + i) * 2;
+      poly(
+        "#ff6b16",
+        j - 2,
+        y + 1,
+        j - 2.4,
+        y - h * 0.3,
+        j + wind,
+        y - h,
+        j + 2.4,
+        y - h * 0.32,
+        j + 2,
+        y + 1,
+      );
+      poly(
+        "#ffc032",
+        j - 2,
+        y + 1,
+        j - 1,
+        y - h * 0.34,
+        j + wind * 0.8,
+        y - h * 0.75,
+        j + 2,
+        y + 1,
+      );
     }
+    ellipse(x, y - 0.9, 3.6, 1.7, "#ffef88");
+    poly("#fff7bb", x - 2.4, y, x + sin(t * 6), y - 5.4 * size, x + 2.5, y);
     for (let j = 0; j < 3; j++) {
-      let k = (t * 13 + j * 5 + x + 154) % 15;
+      let k = (((t * 13 + j * 5 + x + 154) % 15) + 15) % 15;
       dot(x + sin(j + x + k * 0.25) * 3, y - 4 - k, k < 9 ? "#ffcf52" : "#d77022");
     }
   }
@@ -1995,8 +2191,10 @@ export function createStory(ctx, A, make, math) {
   function rescue(t, g) {
     if (t >= 120.55) {
       shadowAt(g);
-      if (t < 123.81) person(...g, 0, "idle", 0, 2);
-      else gait(girl, t, hero, 0, 0, 0, 2);
+      if (t < 126.8) {
+        const clasp = S(t, 120.55, 121.3) * S(t, 125.2, 123.65);
+        drawActor(g, 2, 1, false, "clasp", round(8 * clasp), 1, false);
+      } else gait(girl, t, hero, 0, 0, 0, 2);
       return;
     }
     const prone = 1 - S(t, 117.48, 119.24);
@@ -2004,6 +2202,26 @@ export function createStory(ctx, A, make, math) {
     const frame = t < 116.8 ? (sin(2.48 * t) > 0 ? -1 : 0) : round(u(t, 116.8, 120.55) * 48);
     drawActor(g, 2, 0, false, "rise", frame, 1, false);
   }
+  const passage = pathSnakes();
+  const trailSnakes = drawPatrol({ c, at, dot, rect, stamp, shadowAt, queue }, passage);
+  function pathCast({ spine, age }, q) {
+    const [x, y] = spine[8];
+    const aim = [x, y - 2];
+    if (age === null || age > 0.65) {
+      person(...hero, atan2(y - hero[1], x - hero[0]), "idle");
+      return;
+    }
+    const wand = duelPose(hero, aim, "cast", S(age, 0, release) * S(age, 0.65, impact));
+    if (age < release) wandCharge(wand, q, true);
+    else if (age < impact) {
+      const progress = u(age, release, impact);
+      const tip = blend(wand, aim, progress);
+      const tail = blend(wand, aim, max(0, progress - 0.42));
+      line("#ffda76", 1, ...tail, ...tip);
+      spark(...tip, 5);
+    }
+  }
+
   function architecture(t) {
     let [x, y] = cam;
     function put(i, X, Y, flip = 0, a = 1) {
@@ -2011,7 +2229,9 @@ export function createStory(ctx, A, make, math) {
     }
     if (t < 42.82) {
       sprite(A.passage, -160, -16);
-      glints(t);
+      trailSnakes(hero);
+      const clock = passage.time;
+      glints(clock);
       for (let [u, v] of [
         [-37, 92],
         [37, 92],
@@ -2021,7 +2241,7 @@ export function createStory(ctx, A, make, math) {
         [-50, 254],
         [49, 201],
       ])
-        if (abs(y - v) < 97) hearth(u, v, t);
+        if (abs(y - v) < 97) hearth(u, v, clock);
       for (let [u, v, h, w] of [
         [-119, 123, 55, 10],
         [119, 123, 60, 9],
@@ -2032,7 +2252,7 @@ export function createStory(ctx, A, make, math) {
         [-122, 357, 53, 8],
         [116, 240, 51, 10],
       ])
-        if (y - v < 89 && v - y < 85 + h) cascade(u, v, h, w, t);
+        if (y - v < 89 && v - y < 85 + h) cascade(u, v, h, w, clock);
       for (let [u, v] of [
         [-74, 142],
         [90, 145],
@@ -2043,7 +2263,7 @@ export function createStory(ctx, A, make, math) {
         [-119, 525],
         [38, 504],
       ])
-        wet(u, v, 6, t);
+        wet(u, v, 6, clock);
       if (t < 41.2 && y < 205) {
         let r = S(t, 39.3, 40.97),
           offset = round(20 * r);
@@ -2126,6 +2346,41 @@ export function createStory(ctx, A, make, math) {
       return;
     }
     sprite(A.sanctum, -150, -137);
+    // The baked paving repeats at y=146. Seat the step across that join.
+    if (y > 61) {
+      for (const [i, tone] of [
+        "#162726",
+        "#708171",
+        "#364c43",
+        "#293b35",
+        "#1c312d",
+        "#152521",
+      ].entries())
+        rect(-124, 144 + i, 248, 1, tone);
+      for (let i = -117; i <= 117; i += 26) {
+        line("#152b2c", 0.85, i, 144, i + 1, 147, i + 1, 150);
+        line("#a4925b", 0.6, i + 10, 147, i + 13, 145, i + 16, 147, i + 13, 149, i + 10, 147);
+      }
+    }
+    if (t > 117) {
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      const light = S(t, 117, 124);
+      for (const e of [-1, 1]) {
+        c.globalAlpha = light * (0.16 + 0.02 * sin(t * 1.3 + e));
+        const x = e * 30 + 2 * sin(t * 0.7);
+        const beam = c.createLinearGradient(x, -61, x, 121);
+        beam.addColorStop(0, "#b8e7d6");
+        beam.addColorStop(1, "#80caba00");
+        poly(beam, x + 15, -61, x + 27, -61, x - 3, 121, x - 46, 121);
+        for (let j = 0; j < 18; j++) {
+          const f = (R(j, e) + t * 0.11) % 1;
+          c.globalAlpha = light * sin(f * PI) * (0.46 + 0.22 * sin(t * 4 + j));
+          ellipse(e * (18 + R(j, 5) * 62) + sin(t + j) * 3, 138 - 103 * f, 0.55, 0.64, "#ffe6a1");
+        }
+      }
+      c.restore();
+    }
     glints(t);
     for (let e of [-1, 1]) {
       hearth(e * 50, -71, t, 0.77);
@@ -2133,7 +2388,13 @@ export function createStory(ctx, A, make, math) {
       cascade(e * 124, -58, 47, 7, t);
       wet(e * 125, -48, 5, t);
       wet(e * 133, 1, 5, t);
-      put(8, 114 * e, 103, e > 0);
+      // Keep the approach to each statue clear on the way out.
+      if (t < 116) put(8, 114 * e, 103, e > 0, S(t, 116, 113));
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = 0.42 + 0.06 * sin(t * 8 + e);
+      sprite(A.shine, e * 64 - 52, 89, 104, 67);
+      c.restore();
       queue(141, () =>
         at(e * 89, 141, () => {
           c.scale(0.82, 0.82);
@@ -2153,30 +2414,172 @@ export function createStory(ctx, A, make, math) {
     }
 
     if (y < 182) {
-      let alive = 1 - S(t, 115, 117);
+      let alive = 1 - S(t, 117.22, 117.72);
       at(...book, () => {
-        ellipse(1, 1, 10, 4, "#190e1833");
-        poly(ink, -8, -1, -1, -5, 8, 0, 1, 4);
-        line("#c2a27b", 1, -8, 0, 1, 5, 8, 1);
-        dot(1, -1, "#ffb342");
-        if (t > 113)
-          for (let i = 0; i < 16; i++)
-            dot(7 * sin(i * 5 + T), -((t * 14 + i * 7) % 32) * alive, "#241820");
+        ellipse(0, 1, 12, 5.2, "#17112161");
+        poly("#231621", -10, -1, -2, -6, 10, -1, 10, 2, 2, 7, -10, 2);
+        poly("#a57947", -9, -1, 2, 3, 9, -1, 9, 1, 2, 5.9, -9, 1.3);
+        line("#ffe1a4", 0.8, -9, 0.4, 2, 5, 9, 0);
+        poly("#191322", -10, -1, -2, -6.6, 10, -1.5, 2, 4.5);
+        poly("#392437", -9, -1, -2, -6, 9, -1.5, 2, 3.7);
+        poly("#211925", -7, -1, -2, -5, 7, -1.5, 2, 2.5);
+        line("#b48b50", 0.55, -7, -1, -2, -5, 7, -1.5, 2, 2.5, -7, -1);
+        line("#e7b464", 0.84, -8.5, -2.2, 2.9, 2.9);
+        line("#b3392d", 1.25, -3, 3, -6, 5);
+        for (const dx of [-1, 1]) {
+          line("#f3c875", 0.8, 0, -2.9, dx * 2, -1.25, 0, 0.4);
+        }
+        ellipse(0, -1.2, 1, 0.74, "#9d3724");
+        if (alive) {
+          c.globalAlpha = alive * (0.64 + 0.22 * sin(5 * t));
+          sprite(A.shine, -8, -9, 16, 16);
+          c.globalAlpha = 1;
+        }
+        if (t > 115 && alive) {
+          const pull = pulse(t, 115.2, 115.89, 117.36, 117.72);
+          c.globalAlpha = pull;
+          for (let i = 0; i < 13; i++) {
+            const r = 1 - ((t * 1.8 + R(i, 12)) % 1);
+            const a = t * 8 + i * 2.4;
+            dot(cos(a) * 10 * r, -2 + sin(a) * 5 * r, i % 3 ? "#33213e" : "#e1ddff");
+          }
+          rect(-2, -2, 5, 1, "#efe1ff");
+          rect(0, -3, 1, 3, "#fffcda");
+        }
+        if (t > 117.22) {
+          c.globalAlpha = 1 - alive;
+          line("#09060c", 1.5, -3, -3, 1, -1.3, -1, 0, 2, 2);
+        }
       });
       let g = path(girl, t);
       queue(g[1], () => rescue(t, g));
-      let p = path(tom, t),
-        alpha =
-          S(t, 49, 50.55) * (1 - S(t, 64.9, 66.3)) + S(t, 113.5, 114.9) * (1 - S(t, 116.5, 117.7));
-      if (alpha > 0)
-        queue(p[1], () => {
-          gait(tom, t, hero, 0, 0, 0, 1, alpha * (0.96 + 0.035 * sin(t * 5)));
-          for (let i = 0; i < 8; i++)
-            dot(p[0] - 10 + R(i, floor(t * 4)) * 20, p[1] - ((i * 6 + t * 22) % 38), "#fdffd372");
-        });
+      const p = path(tom, t);
+      if (t > 113.5 && t < 117.8) queue(p[1], () => returnToDiary(t, p));
+      if (t > 48.55 && t < 66.3) queue(p[1], () => {
+        if (t < 51.05) revealMemory(t, p);
+        if (t >= 50.4) {
+          const order = S(t, 62.6, 63.33);
+          drawActor(p, 1, 1, true, "command", round(8 * order), S(t, 66.3, 65.8), false);
+        }
+      });
     }
   }
 
+  let emergingInk;
+  function revealMemory(t, [x, y]) {
+    // The clasp flashes first. Two tapered strokes follow the same arc
+    // above Harry, arriving as the camera lifts to frame the memory.
+    const glow = pulse(t, 48.55, 48.91, 49.04, 49.6);
+    if (glow) at(book[0], book[1] - 1, () => {
+      c.globalAlpha = glow;
+      sprite(A.shine, -15, -15, 30, 30);
+      rect(-4, 0, 9, 1, "#ffdf98");
+      rect(0, -4, 1, 9, "#fffad8");
+    });
+    const travel = (t - 48.8) / 0.67;
+    if (travel > 0 && travel < 1.8) {
+      for (let i = 0; i < 104; i++) {
+        const f = i / 103, lag = travel - f;
+        if (lag < 0 || lag > 0.8) continue;
+        const swell = sin(PI * f);
+        const px = mix(book[0], x, f);
+        const py = mix(book[1] - 1, y, f) - swell * (31 + 4 * sin(2 * PI * f));
+        const wave = swell * sin(11 * f - 8 * travel);
+        if (lag < 0.51) {
+          const width = 1 + 2 * sin(PI * lag / 0.51);
+          rect(px, py + wave * 3 - width / 2, 2, width, "#17132b");
+          dot(px, py + wave * 3 - width / 2, lag < 0.06 ? "#fff5cb" : "#655983");
+        }
+        if (lag < 1 / 103) {
+          const tip = py + wave * 3;
+          rect(px - 2, tip, 5, 1, "#fff8cf");
+          rect(px, tip - 2, 1, 5, "#fff8cf");
+        }
+        if (lag > 0.09 && lag < 0.58)
+          dot(px, py - wave * 4, "#b5a9de");
+        if (i % 3 === 0 && lag > 0.32 && lag < 0.4 + 0.4 * R(i, 8))
+          dot(px, py - 16 * (lag - 0.32) * R(i, 2), i % 2 ? "#251d39" : "#eee4ff");
+      }
+    }
+
+    const pool = pulse(t, 49.33, 49.62, 50, 50.96);
+    if (!pool) return;
+    at(x, y, () => {
+      ellipse(0, 0, 16 * pool, 4 * pool, "#17132bba");
+      for (let i = 0; i < 28; i++) {
+        const f = (t - 49.35 - R(i, 4) * 0.68) / 0.92;
+        if (f <= 0 || f >= 1) continue;
+        const a = i * 2.4 + 5 * f;
+        const radius = 14 * sin(PI * f);
+        dot(cos(a) * radius, 3 * sin(a) - f * (26 + 22 * R(i, 9)), i % 3 ? "#302643" : "#ebddff");
+      }
+      if (t >= 50.4) return;
+      // First draw the dark outline in ink, then let the original colours
+      // settle behind a narrow silver edge. The final pixels match the idle pose.
+      emergingInk ??= memoryPixels("command", 0);
+      for (const { dx, dy, color, curl, band, start } of emergingInk) {
+        const age = t - start;
+        if (age < 0) continue;
+        const tone = age < 0.04 ? "#b2a2d6" : age < 0.22 ? "#161325" :
+          age < 0.265 ? (band ? "#5d527a" : "#f3ecff") : color;
+        if (age >= 0.16) dot(dx, dy, tone);
+        else {
+          const drift = 5 * S(age, 0.16, 0);
+          dot(dx + drift * cos(curl + 14 * age), dy + drift, tone);
+        }
+      }
+    });
+  }
+
+  // Peel the outstretched cel from the shoes upwards, keeping the face
+  // until the last flakes lift away. Only read the small local sprite once.
+  let ink;
+  function memoryPixels(mode, frame) {
+    const [sheet, sx, sy, w, h, left, top] = frameFor(1, 1, mode, frame).source;
+    const pixels = sheet.getContext("2d").getImageData(sx, sy, w, h).data;
+    const flecks = [];
+    for (let i = 0; i < w * h; i++) {
+      if (!pixels[4 * i + 3]) continue;
+      const dx = -1 - left - (i % w), dy = top + floor(i / w);
+      // Cache the wavefront per pixel so scrubbing needs no simulation.
+      const curl = R(i, 5) * 2 * PI;
+      const start = mode === "command"
+        ? 49.4 - dy * 0.011 + curl * 0.017 + 0.035 * sin(dx * 0.7)
+        : 115.22 - dy * 0.031 + 0.22 * R(i, 7) + 0.09 * sin(dx * 0.8);
+      flecks.push({ dx, dy, start, duration: mode === "panic" ? 0.77 + R(i, 4) * 0.27 : 0,
+        color: `rgb(${pixels[4 * i]},${pixels[4 * i + 1]},${pixels[4 * i + 2]})`,
+        curl, band: i % 4 });
+    }
+    return flecks;
+  }
+  function returnToDiary(t, [x, y]) {
+    if (t < 115.15) {
+      drawActor([x, y], 1, 1, true, "panic", round(8 * S(t, 114.3, 115.1)), S(t, 113.5, 114.55), false);
+      return;
+    }
+    ink ??= memoryPixels("panic", 8);
+    const palette = ["#19132b", "#393056", "#8071a0", "#dedafa"];
+    // The old ink trails now carry the individual pixels. Widen the
+    // stream as each grain lifts off, then pinch it down to the clasp.
+    for (const { dx, dy, start, duration, color, curl, band } of ink) {
+      const age = t - start;
+      if (age >= duration) continue;
+      if (age < 0) {
+        dot(x + dx, y + dy, age > -0.055 ? palette[2 + (band & 1)] : color);
+        continue;
+      }
+      const f = age / duration, s = f * (0.45 + 0.55 * f);
+      const sweep = sin(PI * s);
+      const swirl = curl + 9 * f;
+      const spread = 6 * sin(PI * f) * (1 - s);
+      const px = mix(x + dx, book[0], s) + spread * cos(swirl);
+      const py = mix(y + dy, book[1] - 1, s) + spread * sin(swirl)
+        - sweep * (9 + band * 3 + 4 * sin(5 * s + t * 3 + band));
+      const tone = (band + floor(2 * curl)) % 4;
+      if (band === 1 && f > 0.36) dot(px + 1, py - f, palette[0]);
+      dot(px, py, palette[tone]);
+    }
+  }
   function scatter(p, age, col, qty = 12) {
     if (age < 0 || age > 1) return;
     for (let i = 0; i < qty; i++) {
@@ -2193,50 +2596,10 @@ export function createStory(ctx, A, make, math) {
   }
   const amber = ["#ffab16", "#fffbb9", "#f3731e", "#f8da49"],
     acid = ["#487823", "#8cb43e", "#334621"];
-  const rubble = [
-    "...xxxxx...",
-    "..xhhlmmx..",
-    ".xhlmmmmdx.",
-    ".xlmmmbbdx.",
-    "xllmmbbbdx.",
-    "xmbbbbdddx.",
-    ".xbdddddx..",
-    "..xxddxx...",
-    "....xx.....",
-  ];
-  const stone = { x: "#201d23", d: "#443939", b: "#65574b", m: "#938671", l: "#bcb296", h: "#e4d8aa" };
-  function hazards(t) {
-    for (let s of rocks) {
-      if (t < s || t > s + 3) continue;
-      let H = path(route, s);
-      for (let i = 0; i < 6; i++) {
-        let age = t - s - i * 0.16;
-        if (age < 0 || age > 2) continue;
-        let x = H[0] + (R(i, s * 10) - 0.5) * 131,
-          y = H[1] + (R(i + 51, s * 10) - 0.5) * 77;
-        // Leave a clean lane for the jaw and the lifted wand on the
-        // close pass. Keep the falling chips to either side of the actors.
-        if (s === 99 && i === 0) x -= 14;
-        if (s === 99 && i === 3) x -= 35;
-        if (s === 99 && i === 4) x += 56;
-        // Floor marks live below the actors. Fragments fall into the
-        // depth of their landing point, never across a nearer face.
-        if (age < 1) {
-          ellipse(x, y, 6 * min(1, age * 2), 2.5, "#20161966");
-          const Y = y - 97 + age * age * 97;
-          queue(y, () => {
-            rect(x - 2, Y - 8, 1, 3, "#cab68b9c");
-            dot(x + 3, Y - 10, "#decba3");
-            stamp(round(x) - 5, round(Y) - 6, rubble, stone);
-          });
-        } else {
-          scatter([x, y], age - 1, ["#3b3028", "#a5987b", "#504738"], 8);
-        }
-      }
-    }
-  }
+  const hazards = rockfall({ c, layer, at, dot, rect, queue, shadowAt, S, R });
   function render(t) {
     T = t;
+    sickness = pulse(nearEvent(wounds, t), 0, 0.085, 1.74, 2.65);
     actors = [];
     hero = path(route, t);
     let fight = t >= 68 && t <= 117,
@@ -2248,7 +2611,13 @@ export function createStory(ctx, A, make, math) {
       age = t - s,
       fire = !!state.fire,
       power = state.power;
-    let q = S(age, -1.1, -0.1) * S(age, 0.29, 0);
+    let q = S(age, -1.1, -0.1) * S(age, 0.085, 0);
+    const castAge = passage.active?.age;
+    if (castAge != null && castAge < impact) {
+      fire = true;
+      q = pulse(castAge, 0, release, release, release + 0.085);
+    }
+    q = round(q * 45) / 45;
     let focus = foe?.skull || [0, -92],
       mark =
         t < 26
@@ -2261,24 +2630,19 @@ export function createStory(ctx, A, make, math) {
                 ? gin
                 : t < 65
                   ? path(tom, t)
-                  : t > 126
+                  : t > 126.65
                     ? [0, 137]
                     : t > 113
-                      ? gin
+                      ? path(girl, t)
                       : focus;
+    if (t > 113.5 && t < 117.8) mark = blend(path(tom, t), book, S(t, 116, 117.2));
     if (beat) mark = beat.mark;
     cam = camera(t);
     if (foe) {
-      let k = max(
-        foe.hurt * 0.38,
-        foe.snap * 0.21,
-        state.reaction ? 0.6 : 0,
-        ...rocks.map((x) => pulse(t - x, 0.96, 1, 1.12, 1.59)),
-      );
-      if (k > 0) {
-        cam[0] += round(1.4 * k * sin(t * 59));
-        cam[1] += round(1.1 * k * cos(t * 51));
-      }
+      const k = max(foe.hurt * 0.38, foe.snap * 0.21, state.reaction ? 0.6 : 0);
+      const [dx, dy] = rockShake(t);
+      cam[0] = clamp(cam[0] + dx + round(1.4 * k * sin(t * 59)), -29, 29);
+      cam[1] = clamp(cam[1] + dy + round(1.1 * k * cos(t * 51)), -56, 102);
     }
     at(120 - cam[0], 80 - cam[1], () => {
       architecture(t);
@@ -2289,6 +2653,14 @@ export function createStory(ctx, A, make, math) {
         let wand;
         queue(hero[1], () => {
           shadowAt(hero);
+          if (t >= 55 && t <= 61.5) {
+            const raise = S(t, 55, 55.68) * S(t, 61.5, 61);
+            wand = drawActor(hero, 0, 0, false, "guard", round(8 * raise), 1, false);
+            return;
+          }
+          // Hold a standing pose at the cast mark until the next input.
+          const stopped = t < 36 && passage.snakes.find((snake) => snake.stop === t);
+          if (stopped) return pathCast(stopped, q);
           if (state.reaction) scatter(hero, 0.4, amber, 5);
           let bend =
             0.62 * S(age, -1, -0.4) * S(age, 0.66, 0.15) +
@@ -2302,12 +2674,13 @@ export function createStory(ctx, A, make, math) {
             S(age, -0.21, 0.02) * S(age, 0.42, 0.17),
             bend,
           );
-          if (age < 0 && beat) spark(...wand, 2 + q * 4, fire);
+          if (age < 0 && beat) wandCharge(wand, q, fire);
         });
       }
+      hazards(t);
       if (body.length > 2) {
         if (t < 73) scatter([0, -70], (t - 68.9) * 0.68, ["#998466", "#53493a"], 23);
-        drawSnake(body, foe, fire, S(t, 68.55, 69.52) * S(t, 116.5, 113.18));
+        drawSnake(body, foe, fire, S(t, 68.55, 69.52) * S(t, 114.82, 113.18));
       }
 
       if (t > 68 && t < 74) {
@@ -2323,7 +2696,6 @@ export function createStory(ctx, A, make, math) {
       }
       actors.sort((a, b) => a[0] - b[0]).forEach((z) => z[1]());
 
-      hazards(t);
       if (beat && beat.boss && age < 0) {
         let pt = body[beat.flank];
         if (pt) {
@@ -2340,10 +2712,10 @@ export function createStory(ctx, A, make, math) {
         }
       }
       if (beat && age >= 0) (beat.boss ? spellFx : caveFx)(t, beat, age, fire);
-      if (t > 111.9 && t < 117) {
+      if (t > 111.9 && t < 114.86) {
         for (let i = 0; i < 12; i++) {
           let p = body.find((p) => p[3] > i * 14);
-          if (p) scatter([p[0], p[1] - p[4]], t - 112 - i * 0.32, amber, 14);
+          if (p) scatter([p[0], p[1] - p[4]], t - 112 - i * 0.165, amber, 14);
         }
       }
     });
@@ -2355,8 +2727,9 @@ export function createStory(ctx, A, make, math) {
     }
     let saying = words.find(([a, b]) => t >= a && t < b);
     if (saying) speech(...saying.slice(2));
-    else if (t < 118 && (t < 66 || t > 71.7)) {
-      c.globalAlpha = (1 - shade) * S(t, 66, 65.5) + S(t, 71.7, 72.15) * S(t, 118, 117.65);
+    // Keep the score strip out of the pauses between dialogue portraits.
+    else if (t < 46.8 || (t > 71.7 && t < 114.7)) {
+      c.globalAlpha = (1 - shade) * S(t, 46.8, 46.25) + S(t, 71.7, 72.15) * S(t, 114.7, 114.2);
       hud(t >= 72.1 && t < 113.6 ? 1 - power : -1, state.stamina, q, fire);
       c.globalAlpha = 1;
     }
@@ -2383,7 +2756,10 @@ export function createStory(ctx, A, make, math) {
       [69.2, "roar", 0.66],
       [111.96, "roar", 0.55, 0.83],
       [113.86, "clear", 0.26],
-      [116.7, "rustle", 0.25],
+      [115.28, "rustle", 0.24, 0.8, 2, 0.1],
+      [116.16, "turn", 0.26, 0.76, 3, -0.18],
+      [116.91, "rustle", 0.16, 1.2, 2, -0.36],
+      [117.52, "slot", 0.28, 0.78, 3, -0.44],
       [118.3, "rustle", 0.24, 0.7],
       [119.46, "rustle", 0.064, 1.25],
       [120.45, "rustle", 0.17],
@@ -2399,9 +2775,8 @@ export function createStory(ctx, A, make, math) {
     const mouthPan = (t) => panAt(action(t).mouth[0], t);
     for (let [i, e] of events.entries()) {
       let p = panAt(path(route, e.s)[0], e.s);
-      // The bank's charge crests at 595 ms. At 1.38x that puts its
-      // peak just before release, with room for the cast transient.
-      cue(e.s - 0.48, "charge", 0.135, 1.38, 2, p);
+      const windup = 0.48;
+      cues.push({ t: e.s - windup, name: "charge", windup, v: 0.2, priority: 2, pan: p });
       cue(e.s, e.fire ? "cast" : "ice", 0.51, 0.94 + R(i, 22) * 0.16, 5, p);
       cue(
         e.hit,
@@ -2411,6 +2786,9 @@ export function createStory(ctx, A, make, math) {
         5,
         panAt(e.mark[0], e.hit),
       );
+    }
+    for (const { stop, spine } of passage.snakes) {
+      cue(stop - 0.45, "hiss", 0.14, 1.55, 1, panAt(spine[0][0], stop));
     }
     for (const { s, targets } of volleys) {
       cue(s, "poison", 0.43, 0.94, 4, mouthPan(s));
@@ -2427,13 +2805,15 @@ export function createStory(ctx, A, make, math) {
       const t = time + airHalfTime;
       cues.push({ t, name: "step", sample, v: 0.092, rate: 0.86, priority: 2, pan: path(route, t)[0] / 210 });
     }
-    for (let s of rocks) {
-      cue(s, "turn", 0.22, 1.08);
-      cue(s + 1, "rock", 0.54, 0.9 + R(1, s) * 0.2, 4);
-      cue(s + 1.34, "rock", 0.21, 1.38, 2, -0.32);
-      cue(s + 1.77, "rock", 0.14, 1.62, 2, 0.38);
+    for (const [hit, x, , size] of rockImpacts) {
+      const pan = panAt(x, hit);
+      if (size >= 1) {
+        cue(hit - 1.35, "rock", 0.19, 0.67, 3, pan);
+        cue(hit - 0.77, "rustle", 0.14, 0.86, 2, pan);
+      }
+      cue(hit, "rock", size >= 1 ? 0.54 : 0.21 * size, 2.7 - 1.55 * size, size >= 1 ? 4 : 2, pan);
     }
-    for (let [t, , i] of words) cue(t, "voice", 0.088, [1, 0.68, 1.4][i], 1);
+    for (const [start] of words) cue(start, "voice", 0.16, 1, 3);
     for (let s = 20.32; s < 130; s += 4.27)
       cue(s, "drop", 0.085, 0.76 + R(4, s) * 0.5, 0, 0.8 * sin(s));
     // Match the stride phase drawn by gait(). Each planted shoe has its own quiet sample.
@@ -2448,7 +2828,7 @@ export function createStory(ctx, A, make, math) {
         previous = phase;
         const speed = (stride(p, t + 0.1) - stride(p, t - 0.1)) * 5;
         if (speed < 7 || t - last < 0.181) continue;
-        if (p === girl && t < 123.83) continue;
+        if (p === girl && t < 126.8) continue;
         if (p === route && t >= 68 && t < 113.6) {
           if (
             abs(nearEvent(leaps, t)) < leapHalfTime ||
@@ -2488,9 +2868,7 @@ export function createStory(ctx, A, make, math) {
 
   prepare();
   planSound();
-  // Bake the camera a slice at a time before the story needs it. Returns
-  // true once the whole track is ready.
   // Only the timing of each line leaves the story, for the music duck.
   const lines = words.map(([start, end]) => [start, end]);
-  return { render, cues, speech: lines, probe: { camera, coil, action, events, hero: (t) => path(route, t) } };
+  return { render, passage, cues, speech: lines, probe: { camera, coil, action, events, hero: (t) => path(route, t) } };
 }

@@ -11,9 +11,8 @@ for (const [policy, input] of [
   ["document-user-activation-required", "tap"],
   ["no-user-gesture-required", "Enter"],
 ]) {
-  const blocked = policy === "document-user-activation-required";
   test.describe(policy + " " + input, () => {
-    test("scroll works before a click and audio starts as soon as allowed", async ({ baseURL }) => {
+    test("scroll stays silent until Press Start regardless of autoplay policy", async ({ baseURL }) => {
       const browser = await chromium.launch({ args: ["--autoplay-policy=" + policy] });
       try {
         const context = await browser.newContext({ baseURL, hasTouch: input === "tap" });
@@ -51,34 +50,25 @@ for (const [policy, input] of [
         expect(await read("navigator.userActivation.hasBeenActive")).toBe(false);
         const atTitle = () => read("document.querySelector('#chamber-start')?.hidden === false");
         expect(await atTitle()).toBe(false);
-        if (!blocked) {
-          // A browser that allows playback can still suspend an audio device.
-          await expect.poll(() => read("window.loops[0]?.context.state")).toBe("running");
-          await read("window.loops[0].context.suspend(); true");
-          await expect.poll(() => read("window.loops[0].context.state")).toBe("suspended");
-        }
+        expect(await read("window.loops.length")).toBe(0);
         const beforeScroll = await read("window.resumeAttempts");
         await page.mouse.move(420, 320);
         await page.mouse.wheel(0, 22 * 80);
         await expect
           .poll(() => read("document.querySelector('#lcd').hasAttribute('data-bezel')"))
           .toBe(true);
-        expect(await read("window.resumeAttempts")).toBe(beforeScroll + 1);
         await expect.poll(atTitle).toBe(true);
+        await page.mouse.wheel(0, 80);
+        await page.mouse.wheel(0, 80);
+        expect(await read("window.resumeAttempts")).toBe(beforeScroll);
         expect(await read("navigator.userActivation.hasBeenActive")).toBe(false);
-        if (blocked) {
-          await page.mouse.wheel(0, 80);
-          await page.mouse.wheel(0, 80);
-          expect(await read("window.resumeAttempts")).toBe(beforeScroll + 1);
-          expect(await read("navigator.userActivation.hasBeenActive")).toBe(false);
-          expect(await read("window.cues")).toBe(0);
-          expect(await atTitle()).toBe(true);
-          if (input === "tap") await page.touchscreen.tap(640, 480);
-          else await page.mouse.click(640, 480);
-        } else {
-          expect(await read("window.loops[0].context.state")).toBe("running");
-          await page.keyboard.press("Enter");
-        }
+        expect(await read("window.cues")).toBe(0);
+        expect(await read("window.loops.length")).toBe(0);
+        expect(await atTitle()).toBe(true);
+        const start = page.locator("#chamber-start");
+        if (input === "tap") await start.tap();
+        else if (input === "click") await start.click();
+        else await page.keyboard.press("Enter");
         await expect
           .poll(() =>
             read(

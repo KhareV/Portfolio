@@ -1,6 +1,8 @@
 Chamber Encore • Models, music & effects
 
-Music · Gringott Dungeon · Harry Potter and the Chamber of Secrets (GBA)
+Music · The Chamber of Secrets and Gringott Dungeon · Harry Potter and the Chamber of Secrets (GBA)
+
+Wand charge, spell release and dialogue trill · isolated from the supplied 19 December 2026 gameplay recording (10.19 PM).
 
 Custom interaction sounds include a stone-break layer from the earlier mix. Original mix sources include TimGM6mb and CC0 effects from OpenGameArt.
 
