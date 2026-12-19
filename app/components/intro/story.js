@@ -79,15 +79,6 @@ export function createStory(ctx, A, make, math) {
   // Wand positions measured while staging the fight use their own atlas,
   // so they never change which sheet a pose on screen is drawn from.
   const measureFor = characterFrames(make);
-  const passageFires = [
-    [-37, 92],
-    [37, 92],
-    [-81, 328],
-    [-81, 478],
-    [77, 386],
-    [-50, 254],
-    [49, 201],
-  ];
   function drawActor([x, y], kind, view, flip, mode, frame, alpha, measure) {
     const speaking = view >= 0 && words.some(([start, end, speaker, , sub]) =>
       speaker === kind && T >= start && T < end && speechFrame(T - start, sub));
@@ -1908,60 +1899,6 @@ export function createStory(ctx, A, make, math) {
   function queue(y, f) {
     actors.push([y, f]);
   }
-  // A luminous centre rises through each tongue of flame. Advance the
-  // tips first and let the broken sparks drift off the last drawing.
-  const tongues = [
-    [
-      ".....r.....",
-      "....ro.....",
-      "....ryr....",
-      "..r..yo....",
-      "...royor.r.",
-      "...oyyyr.o.",
-      ".r.oywyoor.",
-      ".ooyywwyr..",
-      ".oywwwwyyr.",
-      "..yywwyyor.",
-      "...oyyyo...",
-    ], [
-      "...........",
-      "......r....",
-      ".....ro....",
-      ".....oy..r.",
-      ".r..roy.r..",
-      "..o.oyyo...",
-      ".royywyor..",
-      ".ryywwyoy..",
-      "..ywwwwyy..",
-      ".oyywwyyor.",
-      "..royyyo...",
-    ], [
-      ".......r...",
-      "...........",
-      "....r......",
-      "..r.o....r.",
-      "..ooyr..ro.",
-      ".royyor.yr.",
-      ".ryywyroy..",
-      "..ywwyyyo..",
-      ".oywwwyyor.",
-      ".oyywwwyr..",
-      "..royyyo...",
-    ], [
-      "...r.......",
-      "...o.......",
-      "...or..r...",
-      "....y..o...",
-      "....yo.or..",
-      "..royyyr...",
-      ".royywyo.r.",
-      "..yywwyyo..",
-      ".oywwwyyyr.",
-      "..yywwyyo..",
-      "...oyyyo...",
-    ],
-  ];
-  const firelight = { r: "#cf4618", o: "#ff861b", y: "#ffdc46", w: "#ffffd4" };
   function hearth(x, y, t, size = 1) {
     let z = floor(t * 11),
       pulse = 0.73 + 0.14 * sin(9 * t + x) + 0.1 * sin(t * 17 - y),

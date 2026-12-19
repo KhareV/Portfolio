@@ -49,31 +49,3 @@ export function castFrame(age) {
   while (i && age * 1000 < poses[i][0]) i--;
   return i;
 }
-
-export function castingPose(frame, close, degrees) {
-  const [, shift, drop, lean, reach, low, aim, wrist, back, down, train, lining] = poses[frame];
-  const radians = Math.PI / 180;
-  const angle = degrees * radians;
-  // The cave obstacles are within arm's reach. Keep the elbow close
-  // and pivot at the wrist so the tip never crosses the target.
-  const scale = close ? 0.35 : 1;
-  const length = close ? 3 : 13 - Math.max(0, degrees - 40) * 0.15;
-  const age = poses[frame][0];
-  const plant = (start, end) => Math.max(0, Math.min(1, (age - start) / 120, (end - age) / 110));
-  return {
-    front: plant(-505, 420),
-    rear: plant(-570, 355),
-    shift: shift * scale,
-    drop: drop * scale,
-    lean: lean * scale,
-    hand: [
-      reach * (close ? 0.6 : 1) * (1 - aim) + length * Math.cos(angle) * aim,
-      low * (1 - aim) + (length * Math.sin(angle) + (close ? 4 : 0)) * aim,
-    ],
-    bend: close ? 4 : 5 - 4 * aim,
-    angle: Math.min(72 * radians, wrist * radians + angle * aim),
-    balance: [back * scale, close ? 6 + down * 0.5 : down],
-    train: train * scale,
-    lining: lining * scale,
-  };
-}
