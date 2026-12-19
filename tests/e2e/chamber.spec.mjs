@@ -7,6 +7,20 @@ const READY = '.chamber[data-phase="ready"]';
 
 test.beforeEach(async ({ context }) => mockGithub(context));
 
+async function clearPath(page) {
+  for (const remaining of [3, 2, 1]) {
+    await expect(page.locator("#game")).toHaveAccessibleName(
+      new RegExp(`Press X or click to cast. ${remaining} snakes? left`),
+    );
+    await page.keyboard.press("x");
+    await expect(page.locator("#game")).toHaveAccessibleName(/^Collected the /);
+    // A fresh input starts each leg after a cast.
+    await page.keyboard.press("PageDown");
+  }
+  // Seek from the end of the passage to the portfolio transition.
+  for (let i = 0; i < 10; i++) await page.keyboard.press("PageDown");
+}
+
 const watchIntroAssets = (page) => {
   const requested = [];
   page.on("request", (request) => {
@@ -71,6 +85,7 @@ test("@xbrowser the console fills the view, then reveals the live homepage", asy
   await expect(logo).toBeHidden();
   await page.mouse.wheel(0, (143 - 15) * 80);
   const home = page.locator("#top");
+  await clearPath(page);
   await expect(home).toHaveAttribute("data-lcd", "");
   // The portfolio and LCD have different aspect ratios. A percentage wipe
   // on each leaves a horizontal band of the previous frame in the bezel.
@@ -114,50 +129,81 @@ test("the opening ribbons move while the cartridge waits for input", async ({ pa
   await expect(page.locator(START)).toBeHidden();
 });
 
-test("one continuous Chamber mix, reactive effects, then a separate opt-in soundtrack", async ({
+test("Enter starts the theme even while the battle track is loading", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.loops = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) window.loops.push(this);
+      return start.apply(this, args);
+    };
+  });
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await page.route("**/chamber/gringott-dungeon.mp3", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto("/");
+    await expect(page.locator(READY)).toBeVisible();
+    await expect(page.locator("#chamber-sound, .chamber-meter")).toHaveCount(0);
+    await page.mouse.wheel(0, 1600);
+    await expect(page.locator(START)).toBeVisible();
+    expect(await page.evaluate(() => window.loops.length)).toBe(0);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => window.loops.length)).toBe(1);
+    expect(await page.evaluate(() => window.loops[0].buffer.duration)).toBeCloseTo(132.6, 0);
+    await expect.poll(() => page.evaluate(() => window.loops[0].context.currentTime)).toBeGreaterThan(0.1);
+  } finally {
+    release();
+  }
+});
+
+test("the doorway crossfades Chamber music before the separate opt-in soundtrack", async ({
   page,
 }) => {
   const errors = collectErrors(page);
   await page.addInitScript(() => {
     window.beds = [];
     window.effects = [];
+    window.shortClips = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (this.loop) window.beds.push(this);
-      else window.effects.push(args[1]);
+      else {
+        window.effects.push(args[1]);
+        if (this.buffer.duration < 1) window.shortClips.push(Math.round(this.buffer.duration * 1000));
+      }
       return start.apply(this, args);
     };
   });
   await page.goto("/");
   await expect(page.locator(READY + " #stage")).toBeVisible();
-  // The score is scheduled without a click. If autoplay is blocked, a
-  // gesture anywhere on the console resumes the same audio context.
-  await expect.poll(() => page.evaluate(() => window.beds.length)).toBe(1);
-  // The score loops the whole recording.
-  expect(await page.evaluate(() => window.beds[0].loopEnd)).toBeCloseTo(await page.evaluate(() => window.beds[0].buffer.duration), 3);
   await page.locator("#stage").click();
-  await expect
-    .poll(() => page.evaluate(() => window.beds.map((node) => node.context.state)))
-    .toEqual(["running"]);
   await page.keyboard.press("PageDown");
-  await expect.poll(() => page.evaluate(() => window.effects.length)).toBeGreaterThan(0);
   await page.keyboard.press("ArrowDown");
-  await expect
-    .poll(() =>
-      page.evaluate(() => window.effects.some((offset) => offset > 7.57 && offset < 7.59)),
-    )
-    .toBe(true);
   await expect(page.locator(START)).toBeVisible();
+  expect(await page.evaluate(() => [window.beds.length, window.effects.length])).toEqual([0, 0]);
   await page.locator(START).click();
   await expect(page.locator(START)).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.beds.map((node) => node.context.state))).toEqual(["running"]);
+  expect(await page.evaluate(() => window.beds[0].loopEnd)).toBeCloseTo(await page.evaluate(() => window.beds[0].buffer.duration), 3);
   await page.mouse.wheel(0, 60 * 80);
   await expect(page.locator("#wordmark")).toBeVisible();
   await expect(page.locator("#chamber-art")).toBeHidden();
   await page.keyboard.press("Home");
   await expect(page.locator("#wordmark")).toBeHidden();
   await page.mouse.wheel(0, 145 * 80);
+  await clearPath(page);
   await expect(page.locator("#top")).toHaveAttribute("data-lcd", "");
-  expect(await page.evaluate(() => window.beds.map((node) => node.context.state))).toEqual(["running"]);
+  expect(await page.evaluate(() => window.beds.map((node) => node.context.state))).toEqual(["running", "running"]);
+  const lengths = await page.evaluate(() => window.beds.map((node) => node.buffer.duration));
+  expect(lengths[0]).toBeCloseTo(132.6, 0);
+  expect(lengths[1]).toBeCloseTo(84.2, 0);
+  // Confirm the recorded charge and release played, including when
+  // the synthetic fallback would also have started at offset zero.
+  expect(await page.evaluate(() => window.shortClips)).toEqual(expect.arrayContaining([480, 780]));
   await expect(page.locator("#music-consent-title")).toHaveCount(0);
   await page.keyboard.press("End");
   await expect.poll(() => page.evaluate(() => window.beds[0].context.state)).toBe("closed");
@@ -166,7 +212,9 @@ test("one continuous Chamber mix, reactive effects, then a separate opt-in sound
   await expect(audio).toHaveJSProperty("paused", true);
   await page.getByRole("button", { name: "Yes", exact: true }).click();
   await expect.poll(() => audio.evaluate((el) => el.currentTime)).toBeGreaterThan(0);
-  expect(await audio.evaluate((el) => el.currentSrc)).toContain("XXXTENTACION");
+  expect(await audio.evaluate((el) => el.currentSrc)).toContain("sana-morette-ne-ente.mp3");
+  expect(await audio.evaluate((el) => el.volume)).toBeLessThan(1);
+  await expect.poll(() => audio.evaluate((el) => el.volume)).toBe(1);
   expect(errors).toEqual([]);
 });
 
@@ -201,6 +249,7 @@ test("without WebGL the canvas version still plays and exits", async ({ page }) 
   await page.keyboard.press("Space");
   await expect(page.locator(START)).toBeHidden();
   await page.mouse.wheel(0, 125 * 80);
+  await clearPath(page);
   await expect(page.locator("#top")).toHaveAttribute("data-lcd", "");
   await page.keyboard.press("Escape");
   await expect(page.locator(INTRO)).toHaveCount(0);
@@ -342,8 +391,213 @@ test("context loss keeps the current LCD and hands off to the canvas console", a
   await expect(page.locator(START)).toBeVisible();
   await page.keyboard.press("Enter");
   await page.mouse.wheel(0, 125 * 80);
+  await clearPath(page);
   await expect(page.locator("#top")).toHaveAttribute("data-lcd", "");
   await page.keyboard.press("End");
   await expect(page.locator(INTRO)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("all three patrols block the gate, blink on impact and drop loot before the fight", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/");
+  await expect(page.locator(READY)).toBeVisible();
+  await page.mouse.wheel(0, 1600);
+  await expect(page.locator(START)).toBeVisible();
+  // Freeze the clock at the title. Each seek renders the actual production
+  // frame, including its depth queue, without relying on wall-clock speed.
+  const now = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(+now + 1000));
+  await page.keyboard.press("Enter");
+  const game = page.locator("#game");
+  const count = (rgb, bounds = [0, 0, 240, 160]) =>
+    game.evaluate((canvas, { rgb: [r, g, b], bounds }) => {
+      const pixels = canvas.getContext("2d").getImageData(...bounds).data;
+      let n = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] === r && pixels[i + 1] === g && pixels[i + 2] === b) n++;
+      return n;
+    }, { rgb, bounds });
+  expect(await game.evaluate((canvas) => canvas.getContext("2d").imageSmoothingEnabled)).toBe(false);
+  const snakeOutline = [10, 17, 25];
+  const stone = [77, 83, 75];
+  const bolts = [202, 57, 34];
+  const first = [140, 24, 65, 63];
+  await page.clock.fastForward(5900);
+  const full = await count(bolts);
+  expect(full).toBeGreaterThan(100);
+  const headPixels = () => game.evaluate((canvas, first) => {
+    const pixels = canvas.getContext("2d").getImageData(...first).data;
+    const coords = [];
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i] === 10 && pixels[i + 1] === 17 && pixels[i + 2] === 25) coords.push(i);
+    return coords;
+  }, first);
+  const initial = await headPixels();
+  expect(initial.length).toBeGreaterThan(20);
+  await page.clock.fastForward(8000);
+  expect(await headPixels()).not.toEqual(initial);
+  expect(await count(snakeOutline, first)).toBeGreaterThan(20);
+  await expect(game).toHaveAccessibleName(/3 snakes left/);
+  await page.keyboard.press("x");
+  await page.clock.fastForward(470);
+  expect(await count([247, 255, 249], first)).toBeGreaterThan(70);
+  await page.clock.fastForward(140);
+  expect(await count([247, 255, 249], first)).toBe(0);
+  expect(await count(snakeOutline, first)).toBe(0);
+  await page.clock.fastForward(100);
+  expect(await count(snakeOutline, first)).toBeGreaterThan(20);
+  await page.clock.fastForward(310);
+  const pot = [228, 137, 37];
+  expect(await count(pot, first)).toBeGreaterThan(0);
+  expect(await count(snakeOutline, first)).toBe(0);
+  await page.clock.fastForward(600);
+  await expect(game).toHaveAccessibleName("Collected the cauldron.");
+  expect(await count(pot)).toBe(0);
+
+  // A cast ends autoplay. Only explicit input starts another leg.
+  const bounds = await game.boundingBox();
+  await page.clock.fastForward(50000);
+  await expect(game).toHaveAccessibleName("Collected the cauldron.");
+  await page.keyboard.press("Space");
+  await page.clock.fastForward(5000);
+  await expect(game).toHaveAccessibleName(/2 snakes left/);
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.clock.fastForward(1020);
+  expect(await count([113, 107, 250])).toBeGreaterThan(0);
+  await page.clock.fastForward(600);
+  await expect(game).toHaveAccessibleName("Collected the potion.");
+  expect(await count([113, 107, 250])).toBe(0);
+  await page.keyboard.press("Space");
+  await page.clock.fastForward(6000);
+  await expect(game).toHaveAccessibleName(/1 snake left/);
+  await page.keyboard.press("x");
+  await page.clock.fastForward(1620);
+  expect(await count(snakeOutline)).toBe(0);
+  expect(await count(bolts)).toBe(full);
+  await expect(game).toHaveAccessibleName("Collected the coin.");
+  await page.keyboard.press("Space");
+  // Measure the orbit at the wand, independently of the orange gauge column.
+  const chargeWidth = () => game.evaluate((canvas) => {
+    const pixels = canvas.getContext("2d").getImageData(0, 25, 201, 120).data;
+    const xs = [];
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i] === 255 && pixels[i + 1] === 227 && pixels[i + 2] === 141)
+        xs.push((i / 4) % 201);
+    return Math.max(...xs) - Math.min(...xs);
+  });
+  const level = () => count([255, 177, 33], [228, 28, 5, 46]);
+  await page.clock.fastForward(45660); // 32.22 to 77.88
+  const small = await chargeWidth();
+  expect(small).toBeGreaterThan(0);
+  expect(await level()).toBeLessThan(22);
+  await page.clock.fastForward(600);
+  expect(await level()).toBe(45);
+  expect(await chargeWidth()).toBeGreaterThan(small + 6);
+  await page.clock.fastForward(2020);
+  // The first spike crosses the upper lane, then breaks into rubble on
+  // the flagstones. Check both regions before the next stone arrives here.
+  const air = [30, 24, 60, 50], floor = [30, 79, 60, 31];
+  expect(await count(stone, air)).toBeGreaterThan(20);
+  expect(await count(stone, floor)).toBe(0);
+  await page.clock.fastForward(350);
+  expect(await count(stone, air)).toBe(0);
+  expect(await count(stone, floor)).toBeGreaterThan(5);
+  const sickFace = [156, 185, 64], sickRobe = [15, 34, 23];
+  await page.clock.fastForward(10400); // 91.25, just before the first direct hit
+  expect(await count(sickFace)).toBe(0);
+  await page.clock.fastForward(470);
+  expect(await count(sickFace, [0, 0, 23, 22])).toBeGreaterThan(15);
+  expect(await count(sickRobe)).toBeGreaterThan(30);
+  await page.clock.fastForward(2280);
+  expect(await count(sickFace)).toBe(0);
+  expect(await count(sickRobe)).toBe(0);
+  expect(await count(stone)).toBe(0);
+  expect(await count(bolts)).toBeLessThan(full);
+  await page.clock.fastForward(7750);
+  expect(await count(sickRobe)).toBeGreaterThan(30);
+  await page.clock.fastForward(2350);
+  expect(await count(sickRobe)).toBe(0);
+
+  // Tom stays on his mark while the hem dissolves, then flecks reach the diary.
+  const tom = [245, 214, 181], dust = [128, 113, 160], head = [126, 20, 20, 15];
+  await page.clock.fastForward(10900);
+  expect(await count(tom, head)).toBeGreaterThan(0);
+  await page.clock.fastForward(730);
+  expect(await count(tom, head)).toBeGreaterThan(0);
+  expect(await count(dust, [88, 35, 58, 28])).toBeGreaterThan(10);
+  await page.clock.fastForward(1410);
+  expect(await count(tom, head)).toBe(0);
+  expect(await count(dust, [50, 35, 40, 29])).toBeGreaterThan(0);
+  await page.clock.fastForward(660);
+  expect(await count(dust, [0, 0, 240, 104])).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("the path responds to fresh scroll after impact without walking to loot", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/");
+  await expect(page.locator(READY)).toBeVisible();
+  await page.mouse.wheel(0, 1600);
+  await expect(page.locator(START)).toBeVisible();
+  const now = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(+now + 1000));
+  await page.keyboard.press("Enter");
+  const game = page.locator("#game");
+  // Record the actual translation of the passage, independent of the animated
+  // water, torches, snakes and HUD that also change while the camera is held.
+  await game.evaluate((canvas) => {
+    const ctx = canvas.getContext("2d");
+    const draw = ctx.drawImage;
+    window.cameraFrames = [];
+    ctx.drawImage = function (...args) {
+      if (args[1] === -160 && args[2] === -16) {
+        const { e, f } = this.getTransform();
+        window.cameraFrames.push([e, f]);
+      }
+      return draw.apply(this, args);
+    };
+  });
+  const wheel = () => game.evaluate((canvas) => {
+    canvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 8000 }));
+  });
+  const camera = () => page.evaluate(() => window.cameraFrames.at(-1));
+  await wheel();
+  await page.clock.runFor(1300);
+  await expect(game).toHaveAccessibleName(/3 snakes left/);
+  await page.evaluate(() => { window.cameraFrames.length = 0; });
+  for (const item of ["cauldron", "potion", "coin"]) {
+    await page.clock.runFor(40);
+    const stop = await camera();
+    await wheel();
+    await page.clock.runFor(200);
+    expect(await camera()).toEqual(stop);
+    await page.keyboard.press("x");
+    for (let i = 0; i < 3; i++) {
+      await wheel();
+      await page.clock.runFor(100);
+    }
+    await page.clock.runFor(150);
+    expect(await camera()).toEqual(stop);
+    if (item !== "cauldron") {
+      await page.clock.runFor(1700);
+      await expect(game).toHaveAccessibleName(`Collected the ${item}.`);
+      expect(await camera()).toEqual(stop);
+    }
+    // One new gesture is enough, even during the first drop's bounce.
+    await wheel();
+    await page.clock.runFor(200);
+    expect(await camera()).not.toEqual(stop);
+    if (item === "cauldron") await page.clock.runFor(450);
+    if (item === "potion") await page.clock.runFor(950);
+    if (item === "cauldron") await expect(game).toHaveAccessibleName(/2 snakes left/);
+    if (item === "potion") await expect(game).toHaveAccessibleName(/1 snake left/);
+  }
+  const largestStep = await page.evaluate(() => Math.max(...window.cameraFrames.slice(1).map(
+    ([x, y], i) => Math.hypot(x - window.cameraFrames[i][0], y - window.cameraFrames[i][1]),
+  )));
+  expect(largestStep).toBeLessThan(6);
   expect(errors).toEqual([]);
 });

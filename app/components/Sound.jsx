@@ -37,7 +37,6 @@ const cancelIdleTask = (id) => {
 
 const Sound = () => {
   const audioRef = useRef(null);
-  const isPlayingRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isAudioEnabled, setIsAudioEnabled] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -46,40 +45,7 @@ const Sound = () => {
   const { isMobile } = useDeviceDetection();
 
   useEffect(() => {
-    isPlayingRef.current = isPlaying;
-  }, [isPlaying]);
-
-  const handleFirstUserInteraction = useCallback(() => {
-    const audio = audioRef.current;
-    if (audio && isPlayingRef.current) {
-      audio.play().catch(() => {
-        // Handle play() promise rejection without noisy logging.
-      });
-    }
-  }, []);
-
-  const removeInteractionListeners = useCallback(() => {
-    document.removeEventListener("click", handleFirstUserInteraction);
-    document.removeEventListener("keydown", handleFirstUserInteraction);
-    document.removeEventListener("touchstart", handleFirstUserInteraction);
-  }, [handleFirstUserInteraction]);
-
-  const addInteractionListeners = useCallback(() => {
-    document.addEventListener("click", handleFirstUserInteraction, {
-      once: true,
-      passive: true,
-    });
-    document.addEventListener("touchstart", handleFirstUserInteraction, {
-      once: true,
-      passive: true,
-    });
-    document.addEventListener("keydown", handleFirstUserInteraction, {
-      once: true,
-    });
-  }, [handleFirstUserInteraction]);
-
-  useEffect(() => {
-    if (!isAppReady || !introComplete) return; // Wait for loading (and the intro) to complete
+    if (!isAppReady || !introComplete || isAudioEnabled) return; // Wait for loading (and the intro) to complete
     if (hasShownModalRef.current) return; // Already shown modal this session
 
     let idleTaskId = null;
@@ -94,49 +60,109 @@ const Sound = () => {
     return () => {
       window.clearTimeout(initTimer);
       cancelIdleTask(idleTaskId);
-      removeInteractionListeners();
     };
-  }, [isAppReady, introComplete, removeInteractionListeners]);
+  }, [isAppReady, introComplete, isAudioEnabled]);
 
-  // Effect to handle audio when isPlaying changes
-  useEffect(() => {
+  // Start within the click or key gesture, including the initial opt-in.
+  const play = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !isAudioEnabled) {
-      return;
-    }
-
-    if (isPlaying) {
-      // Try to play, but don't change state if it fails (browser policy)
-      audio.play().catch(() => {
-        // Playback can fail before a trusted interaction.
-      });
-    } else {
-      audio.pause();
-    }
-  }, [isPlaying, isAudioEnabled]);
-
-  const handleConsent = useCallback(() => {
-    setIsAudioEnabled(true);
-    setIsPlaying(true);
-    addInteractionListeners();
-    setShowModal(false);
-  }, [addInteractionListeners]);
-
-  const handleClose = useCallback(() => {
-    setIsPlaying(false);
-    setShowModal(false);
+    if (!audio) return;
+    audio.muted = false;
+    if (!audio.paused) return;
+    if (!audio.src) audio.src = "/sana-morette-ne-ente.mp3";
+    audio.volume = 0;
+    audio.play().catch(() => {
+      if (audio.paused) setIsPlaying(false);
+    });
   }, []);
 
+  const handleConsent = useCallback(() => {
+    hasShownModalRef.current = true;
+    setIsAudioEnabled(true);
+    setShowModal(false);
+    play();
+  }, [play]);
+
+  const handleClose = useCallback(() => setShowModal(false), []);
+
   const toggle = useCallback(() => {
-    if (!isAudioEnabled) {
-      setIsAudioEnabled(true);
-      setIsPlaying(true);
-      return;
+    const audio = audioRef.current;
+    if (!isAudioEnabled) handleConsent();
+    else if (audio.paused || audio.muted) play();
+    else audio.pause();
+  }, [handleConsent, isAudioEnabled, play]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    let frame;
+    // Browser controls and headset buttons can change playback outside React.
+    const playing = () => {
+      if (audio.paused) return;
+      setIsPlaying(!audio.muted);
+      cancelAnimationFrame(frame);
+      const from = audio.currentTime;
+      const fadeIn = () => {
+        const elapsed = audio.currentTime - from;
+        const t = elapsed < 0 ? 1 : Math.min(1, elapsed / 1.8);
+        audio.volume = t * t * (3 - 2 * t);
+        if (t < 1 && !audio.paused) frame = requestAnimationFrame(fadeIn);
+      };
+      frame = requestAnimationFrame(fadeIn);
+    };
+    const stopped = () => {
+      cancelAnimationFrame(frame);
+      setIsPlaying(false);
+    };
+    const volumeChanged = () => setIsPlaying(!audio.paused && !audio.muted && audio.volume > 0);
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    audio.addEventListener("playing", playing, options);
+    audio.addEventListener("volumechange", volumeChanged, options);
+    for (const event of ["pause", "ended", "error", "emptied"])
+      audio.addEventListener(event, stopped, options);
+    return () => {
+      controller.abort();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAudioEnabled) return;
+    const audio = audioRef.current;
+    const pause = () => audio.pause();
+    // Preserve the playhead on Stop so Play resumes from the same note.
+    const session = navigator.mediaSession;
+    const registered = [];
+    if (session) {
+      for (const [action, handler] of Object.entries({ play, pause, stop: pause })) {
+        try {
+          session.setActionHandler(action, handler);
+          registered.push(action);
+        } catch {
+          // Some browsers expose only a subset of media actions.
+        }
+      }
     }
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      const key = event.key;
+      if (key === "m" || key === "M") {
+        if (event.target?.isContentEditable || event.target?.closest?.("input, textarea, select, [role=textbox]")) return;
+      } else if (!["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop"].includes(key)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (key === "MediaPlay") play();
+      else if (key === "MediaPause" || key === "MediaStop") pause();
+      else toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      for (const action of registered) session.setActionHandler(action, null);
+    };
+  }, [isAudioEnabled, play, toggle]);
 
-    setIsPlaying((prev) => !prev);
-  }, [isAudioEnabled]);
-
+  const Icon = isPlaying ? Volume2 : VolumeX;
   return (
     <div className="text-white-800 fixed top-4 right-2.5 xs:right-4 z-50 group">
       {showModal && <Modal onClose={handleClose} toggle={handleConsent} />}
@@ -145,7 +171,6 @@ const Sound = () => {
         data-portfolio-soundtrack
         loop
         preload="none"
-        src={isAudioEnabled ? "/y2mate.com - Lil Peep  XXXTENTACION  Falling Down (1).mp3" : undefined}
       >
         Your browser does not support the audio element.
       </audio>
@@ -154,23 +179,19 @@ const Sound = () => {
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
         transition={{ delay: 1 }}
+        type="button"
         className={`${
-          isMobile ? "w-8 h-8 p-2" : "w-10 h-10 xs:w-14 xs:h-14 p-2.5 xs:p-4"
-        } text-foreground rounded-full flex items-center justify-center cursor-pointer z-50 custom-bg`}
-        aria-label="Sound control button"
-        name="Sound control button"
+          isMobile ? "h-9 px-2.5" : "h-11 px-4"
+        } text-foreground rounded-full flex gap-2 items-center justify-center cursor-pointer z-50 custom-bg`}
+        aria-label="Background music"
+        aria-pressed={isPlaying}
+        aria-keyshortcuts={isAudioEnabled ? "M MediaPlayPause" : undefined}
+        title={isAudioEnabled ? "Play or pause music (M)" : "Play background music"}
       >
-        {isPlaying ? (
-          <Volume2
-            className="w-full h-full text-foreground group-hover:text-accent"
-            strokeWidth={1.5}
-          />
-        ) : (
-          <VolumeX
-            className="w-full h-full text-foreground group-hover:text-accent"
-            strokeWidth={1.5}
-          />
-        )}
+        <Icon size={isMobile ? 17 : 20} strokeWidth={1.7} aria-hidden="true" />
+        <span className="text-xs font-medium whitespace-nowrap">
+          Sound {isPlaying ? "on" : "off"}
+        </span>
       </motion.button>
     </div>
   );
