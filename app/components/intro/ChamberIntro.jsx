@@ -94,7 +94,7 @@ export default function ChamberIntro({ enabled, onReveal, onComplete }) {
     <section
       className="chamber"
       data-phase="loading"
-      aria-label="Chamber Encore. Scroll or use the arrow keys to insert the cartridge. Press Start or Enter on the title screen. Space toggles automatic motion. M toggles sound. Escape enters the portfolio."
+      aria-label="Chamber Encore. Scroll or use the arrow keys to insert the cartridge. Press Start or Enter on the title screen. Press X or click the screen to defeat each snake before the gate. Space toggles automatic motion. M toggles sound. Escape enters the portfolio."
       ref={host}
     >
       <div id="stage">
@@ -103,6 +103,7 @@ export default function ChamberIntro({ enabled, onReveal, onComplete }) {
         <div id="lcd">
           <canvas
             id="game"
+            aria-live="polite"
             width="240"
             height="160"
             role="img"

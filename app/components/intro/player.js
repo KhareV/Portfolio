@@ -1,4 +1,6 @@
-import { images, meshes, sounds } from "./assets";
+import { images, meshes, sound } from "./assets";
+import { release, impact, drop, pickup } from "./pathSnakes";
+import { wandSound } from "./wand";
 import { createStory } from "./story";
 
 export async function mountChamber(root, page, signal, onReveal, onComplete) {
@@ -113,8 +115,11 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
       ready = false;
       cancelAnimationFrame(raf);
       if (Ctx) {
-        master.gain.setTargetAtTime(0, Ctx.currentTime, 0.025);
-        setTimeout(() => Ctx.close().catch(() => {}), 140);
+        // A skip can happen at full level. Let the last notes decay even
+        // after React removes the console, then release the audio device.
+        const tail = Ctx.state === "running" && !silent && !document.hidden ? 1600 : 0;
+        master.gain.setTargetAtTime(0, Ctx.currentTime, 0.24);
+        setTimeout(() => Ctx.close().catch(() => {}), tail);
       }
       if (gl) gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
@@ -122,7 +127,10 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
   );
   let Ctx,
     master,
-    pulseLevel,
+    pathMusic,
+    fightMusic,
+    wand,
+    recorded = {},
     fxBank,
     audioUnavailable = false,
     started = false,
@@ -137,8 +145,6 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
       slide: [5.354875, 2.149958333333333],
       slot: [7.579833333333333, 2.149958333333333],
       chime: [9.804791666666667, 2.149958333333333],
-      cast: [12.02975, 2.149958333333333],
-      ice: [14.254708333333333, 2.149958333333333],
       charge: [16.479666666666667, 2.149958333333333],
       hit: [18.704625, 2.149958333333333],
       splash: [20.929583333333333, 2.149958333333333],
@@ -162,50 +168,82 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
     for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(2 * i, true) / 32768;
     return buf;
   }
+  function musicTrack(buffer, level) {
+    if (!buffer) return null;
+    const source = Ctx.createBufferSource();
+    const gain = Ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopEnd = buffer.duration;
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(master);
+    let started = false;
+    return (weight) => {
+      if (!started && weight > 0) {
+        // Both recordings have about 160ms of silence at the head.
+        source.start(Ctx.currentTime, 0.15);
+        started = true;
+      }
+      gain.gain.setTargetAtTime(level * weight, Ctx.currentTime, 0.075);
+    };
+  }
+
+  let lastBlend = -1;
+  let lastLevel;
+  function masterLevel(t) {
+    // Follow the final LCD zoom in both directions. Smooth over wheel jumps.
+    const level = silent || document.hidden ? 0 : volume * (1 - S(t, 144, 155));
+    if (level === lastLevel) return;
+    lastLevel = level;
+    master.gain.setTargetAtTime(level, Ctx.currentTime, silent || document.hidden ? 0.035 : 0.16);
+  }
+  function mixScore(t) {
+    if (!started) return;
+    masterLevel(t);
+    if (!pathMusic && !fightMusic) return;
+    // Center an equal-power crossfade on the black frame in the doorway.
+    // Keep the sources running so reversing direction never restarts a loop.
+    const blend = !fightMusic ? 0 : !pathMusic ? 1 : S(t, 41.62, 44.02);
+    if (blend === lastBlend) return;
+    lastBlend = blend;
+    pathMusic?.(cos(blend * PI / 2));
+    fightMusic?.(sin(blend * PI / 2));
+  }
   function mixLevels() {
     if (!Ctx) return;
-    master.gain.setTargetAtTime(silent || document.hidden ? 0 : volume, Ctx.currentTime, 0.035);
-    pulseLevel.gain.setTargetAtTime(
-      0.7 * S(position, 64, 74) * S(position, 117, 111),
-      Ctx.currentTime,
-      0.62,
-    );
+    mixScore(position);
   }
-  function startMix() {
+  function prepareMix() {
     if (silent || document.hidden || signal.aborted) return;
     try {
       if (!Ctx) {
         Ctx = new (window.AudioContext || window.webkitAudioContext)();
         master = Ctx.createGain();
-        pulseLevel = Ctx.createGain();
+        wand = wandSound(Ctx);
         master.connect(Ctx.destination);
-        pulseLevel.connect(master);
         master.gain.value = volume;
-        pulseLevel.gain.value = 0;
       }
-      if (Ctx.state !== "running") Ctx.resume().catch(() => {});
+      if (started && Ctx.state !== "running") Ctx.resume().catch(() => {});
       if (!decodeTask) {
-        decodeTask = sounds(Ctx, signal)
-          .then((data) => {
+        // Start the opening loop independently of the battle score and effects.
+        const opening = sound(Ctx, signal, "chamber-of-secrets.mp3", "high").then((buffer) => {
+          if (signal.aborted) return;
+          pathMusic = musicTrack(buffer, 0.62);
+          mixScore(position);
+        });
+        decodeTask = Promise.all([
+          opening,
+          ...["gringott-dungeon.mp3", "effects.mp3", "steps.pcm",
+            "wand-charge.wav", "wand-release.wav", "dialogue.wav"].map((name) => sound(Ctx, signal, name)),
+        ])
+          .then(([, fight, effects, steps, charge, cast, voice]) => {
             if (signal.aborted) return;
-            fxBank = data[2];
-            if (data[3]) softBank = makeSoftBank(Ctx, data[3]);
-            const now = Ctx.currentTime + 0.038;
-            data.slice(0, 2).forEach((buf, i) => {
-              if (!buf) return;
-              let player = Ctx.createBufferSource(),
-                gain = Ctx.createGain();
-              player.buffer = buf;
-              player.loop = true;
-              // Loop the whole recording. It is 2.8 dB hotter than the
-              // earlier score, so trim it to keep the same mix level.
-              player.loopEnd = i ? min(72, buf.duration) : buf.duration;
-              gain.gain.value = i ? 0.78 : 0.78 * 10 ** (-2.8 / 20);
-              player.connect(gain);
-              gain.connect(i ? pulseLevel : master);
-              player.start(now);
-            });
-            audioUnavailable = !data.some(Boolean);
+            fxBank = effects;
+            recorded = { charge, cast, ice: cast, voice };
+            if (steps) softBank = makeSoftBank(Ctx, steps);
+            fightMusic = musicTrack(fight, 0.565);
+            audioUnavailable = !pathMusic && !fight && !effects && !steps && !charge && !cast && !voice;
             mixLevels();
           })
           .catch((err) => {
@@ -221,11 +259,14 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
     }
   }
   function effect(e, delay = 0) {
-    if (silent || Ctx?.state !== "running" || document.hidden) return;
+    if (!started || silent || Ctx?.state !== "running" || document.hidden) return;
     let now = Ctx.currentTime,
       stamp = recent.get(e.name);
     const shoe = e.name === "step";
-    if (!(shoe ? softBank : fxBank)) return;
+    const spell = e.name === "ice" || e.name === "cast";
+    const clip = recorded[e.name];
+    const buffer = clip || (spell ? wand : shoe ? softBank : fxBank);
+    if (!buffer) return;
     if (
       stamp !== undefined &&
       now - stamp < (shoe ? (playing ? 0.168 : 0.238) : e.priority < 2 ? 0.115 : 0.075)
@@ -235,9 +276,11 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
     recent.set(e.name, now);
     const s = Ctx.createBufferSource(),
       gain = Ctx.createGain(),
-      [offset, duration] = shoe ? [e.sample * 0.2, 0.2] : regions[e.name];
-    s.buffer = shoe ? softBank : fxBank;
-    s.playbackRate.value = e.rate;
+      [offset, duration] = clip || spell ? [0, buffer.duration] : shoe ? [e.sample * 0.2, 0.2] : regions[e.name];
+    s.buffer = buffer;
+    // Fit the swell to the wind-up, including the shorter path gesture.
+    if (e.name === "charge") s.playbackRate.value = (clip?.duration ?? 0.595) / e.windup;
+    else s.playbackRate.value = e.name === "ice" ? e.rate * 1.1 : e.rate;
     gain.gain.value = e.v;
     s.connect(gain);
     if (e.pan && Ctx.createStereoPanner) {
@@ -254,14 +297,10 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
     voices.add(s);
     s.start(now + delay, offset, duration);
   }
-  let lastPulse = -1;
   function score(t, from) {
-    if (!Ctx || silent || audioUnavailable) return;
-    let intensity = S(t, 64, 74) * S(t, 117, 111);
-    if (abs(lastPulse - intensity) > 0.018) {
-      lastPulse = intensity;
-      pulseLevel.gain.setTargetAtTime(0.7 * intensity, Ctx.currentTime, 0.35);
-    }
+    if (!Ctx || audioUnavailable) return;
+    mixScore(t);
+    if (silent) return;
     if (t === from || abs(t - from) > 6) return;
     let v = cues.filter((q) => (t > from ? q.t > from && q.t <= t : q.t < from && q.t >= t));
     if ((!playing && abs(t - from) > 0.42) || v.some((q) => q.priority >= 4))
@@ -736,8 +775,28 @@ void main(){
     if (o.style[p] !== v) o.style[p] = v;
   }
 
-  function show(t) {
+  function show(t, dt = 0) {
     if (!ready || root.inert) return;
+    if (started) {
+      // Items can still be in flight while Harry is moving to the next bend.
+      if (dt && position < 42.82 && t > 20) {
+        for (const snake of passage.snakes) {
+          const age = snake.age;
+          if (age === null || age >= pickup) continue;
+          const crosses = (at) => age < at && age + dt >= at;
+          if (crosses(release)) effect({ name: "cast", rate: 1.12, v: 0.32, priority: 3 });
+          if (crosses(impact)) effect({ name: "hit", rate: 1.5, v: 0.19, priority: 3 });
+          if (crosses(drop)) effect({ name: "drop", rate: 1.55, v: 0.12, priority: 2 });
+          if (crosses(pickup)) {
+            effect({ name: "chime", rate: 1.65, v: 0.19, priority: 2 });
+            if (!passage.active || passage.active === snake)
+              game.setAttribute("aria-label", `Collected the ${snake.item}.`);
+          }
+        }
+      }
+      t = passage.advance(t, dt);
+      if (passage.active) goal = t;
+    }
     if (t >= 155) {
       ready = false;
       onComplete();
@@ -763,7 +822,15 @@ void main(){
     const inside = t >= 20 && t <= 130,
       enter = t > 138;
     const gt = clamp(t, 20, 130);
-    if (prev !== gt) {
+    if (prev !== gt || patrolInView()) {
+      if (prev < 36 && gt >= 36) game.setAttribute("aria-label", "Harry Potter and the Basilisk");
+      const remaining = passage.active?.age === null ? passage.snakes.length - passage.active.index : 0;
+      if (remaining !== waiting) {
+        waiting = remaining;
+        game.setAttribute("aria-label", waiting
+          ? `Press X or click to cast. ${waiting} ${waiting === 1 ? "snake" : "snakes"} left before the gate.`
+          : "Harry Potter and the Basilisk");
+      }
       if (gt > 20) render(gt);
       if (prev < 20.72 || gt < 20.72) {
         title.hidden = gt >= 20.72;
@@ -771,7 +838,7 @@ void main(){
       }
       prev = gt;
     }
-    // During the story only the 240 × 160 game canvas changes. Keep the
+    // During the story only the game canvas changes. Keep the
     // surround static and leave WebGL idle until the camera pulls back.
     if (inside && inStory) return;
     inStory = inside;
@@ -833,13 +900,16 @@ void main(){
       css(game, "opacity", "1");
     }
   }
-  let inStory = false;
+  let inStory = false, waiting = 0, paused = false;
   function hush() {
     for (let o of voices)
       try {
         o.stop();
       } catch {}
     voices.clear();
+  }
+  function patrolInView() {
+    return position > 21 && position < 36;
   }
   function jump(t) {
     playing = false;
@@ -855,8 +925,9 @@ void main(){
     goal = t;
     show(t);
     playing = true;
-    playFrom = t;
-    start = performance.now();
+    paused = false;
+    playFrom = position;
+    last = start = performance.now();
     wake();
   }
   function pause() {
@@ -869,12 +940,18 @@ void main(){
   function tick(now) {
     raf = 0;
     if (!ready || document.hidden || root.inert) return;
-    if (playing) {
+    const elapsed = max(0, now - last) * 0.001;
+    if (passage.active && !paused && (playing || goal >= position)) {
+      // Keep the patrol clock running without banking time at a cast prompt.
+      show(position, elapsed);
+      playFrom = position;
+      start = now;
+    } else if (playing) {
       let t = clamp(playFrom + (now - start) * 0.001, playFrom, 155);
-      show(t);
+      show(t, elapsed);
       goal = position;
       if (!ready) return;
-    } else if (abs(goal - position) > 0.00001) {
+    } else if (!paused && abs(goal - position) > 0.00001) {
       const settling = !started && goal === 20;
       // The rate limit below also bounds each camera move on slower GPUs.
       const dt = clamp(now - last, 4, settling ? 120 : 34);
@@ -882,8 +959,13 @@ void main(){
       // Let the cartridge seat before the camera moves in, even on a
       // single large trackpad flick. Ease out into the stationary title.
       const limit = position + dt * (position < 11.5 ? 0.024 : 0.009);
-      if (abs(goal - position) < (settling ? 0.06 : 0.009)) show(goal);
-      else show(settling ? min(next, limit) : next);
+      if (abs(goal - position) < (settling ? 0.06 : 0.009)) show(goal, elapsed);
+      else if (started && position < 37 && goal > 20)
+        show(min(next, max(20, position) + dt * 0.0048), elapsed);
+      else show(settling ? min(next, limit) : next, elapsed);
+    } else if (!paused && patrolInView()) {
+      // Resting between scroll gestures leaves the patrols running.
+      show(position, elapsed);
     } else if (position < 5.1 && now - lastRibbon >= 30) {
       // While waiting for input, redraw only the ribbon band. The console
       // stays on its own WebGL surface and the audio timeline stays still.
@@ -897,7 +979,7 @@ void main(){
       } else paintShell(position, 0, 0);
     }
     last = now;
-    if (playing || position < 5.1 || abs(goal - position) > 0.00001) wake();
+    if (playing || position < 5.1 || (!paused && (patrolInView() || abs(goal - position) > 0.00001))) wake();
   }
 
   // The intro owns input only while it is on screen. Keep document scroll at
@@ -905,37 +987,27 @@ void main(){
   function listen(target, type, handler, options) {
     target.addEventListener(type, handler, { signal, ...options });
   }
-  function scrub(delta) {
+  function scrub(delta, step = false) {
     if (!delta || root.inert) return;
+    const holding = ready && passage.active;
+    if (holding && (delta > 0 || holding.age !== null)) return;
     if (playing) pause();
+    paused = false;
     // Ignore tiny reverse bounces at the end of a trackpad gesture.
     if (!started && goal === 20 && delta < 0 && delta > -0.075) return;
     if (!raf) last = performance.now();
     goal = clamp(goal + delta, 0, started ? 155 : 20);
+    // Keep a single large wheel flick from skipping the gate dialogue.
+    if (!step && position >= 20 && position < 36 && delta > 0) goal = min(goal, 37);
     // Once the power comes on, finish the push into the LCD. Consume any
     // leftover wheel momentum at the title instead of skipping into the game.
     if (!started && delta > 0 && goal >= 12) goal = 20;
     wake();
   }
-  // Try immediately. On browsers requiring activation, resume the same
-  // context on the first gesture so the two looping tracks stay in sync.
-  function unlock() {
-    if (!silent && Ctx?.state !== "running") startMix();
-  }
-  // Retry synchronously on the first scroll, even while the scene loads.
-  // Some browsers leave resume() pending until a click, key, or touchend.
-  // Avoid queuing another promise on every trackpad event.
-  function firstWheel(event) {
-    if (event.ctrlKey || !event.deltaY) return;
-    root.removeEventListener("wheel", firstWheel);
-    unlock();
-  }
-  listen(root, "wheel", firstWheel, { passive: true });
-  listen(root, "touchstart", unlock, { passive: true, once: true });
   function pressStart() {
     if (!ready || started || startButton.hidden || root.inert) return;
     started = true;
-    unlock();
+    prepareMix();
     play();
     if (!Ctx || silent) return;
     const confirm = () => {
@@ -943,24 +1015,12 @@ void main(){
       effect({ name: "click", rate: 1.12, v: 0.36, priority: 4 });
       effect({ name: "chime", rate: 1.25, v: 0.42, priority: 4 }, 0.06);
     };
-    if (Ctx.state === "running") confirm();
-    else
-      Ctx.resume()
-        .then(confirm)
-        .catch(() => {});
+    if (Ctx.state === "running" && fxBank) confirm();
+    else Promise.all([Ctx.resume(), decodeTask]).then(() => {
+      if (position < 21) confirm();
+    }).catch(() => {});
   }
-  // Native click includes tap and keyboard activation. A swipe ending on
-  // the LCD can unlock audio but must never accept the prompt by itself.
   listen(startButton, "click", pressStart);
-  for (const type of ["pointerdown", "touchend", "click"])
-    listen(
-      root,
-      type,
-      (event) => {
-        if (event.type !== "pointerdown" || event.pointerType === "mouse") unlock();
-      },
-      { capture: true, passive: true },
-    );
   // Keep initial scroll intent even while the artwork is decoding.
   listen(
     root,
@@ -996,23 +1056,22 @@ void main(){
     },
     { passive: true },
   );
-  // Get the artwork in flight before opening the audio device. Prepare
-  // the story independently so its CPU work can overlap the WebGL uploads.
-  const story = images(
-    [
-      "night.jpg",
-      "title.webp",
-      "pressStart.png",
-      "friends.webp",
-      "2.webp",
-      "6.webp",
-      "7.webp",
-      "8.webp",
-      "sanctum.webp",
-      "passage.webp",
-    ],
-    signal,
-  ).then((art) => {
+  // Decode in parallel with the artwork, without scheduling any sources
+  // or waiting for the soundtrack before showing the console.
+  prepareMix();
+  const artwork = [
+    "night.jpg",
+    "title.webp",
+    "pressStart.png",
+    "friends.webp",
+    "2.webp",
+    "6.webp",
+    "7.webp",
+    "8.webp",
+    "sanctum.webp",
+    "passage.webp",
+  ];
+  const story = images(artwork, signal).then((art) => {
     signal.throwIfAborted();
     title.getContext("2d").drawImage(art.title, 0, 0);
     $("prompt").getContext("2d").drawImage(art.pressStart, 0, 0);
@@ -1020,23 +1079,9 @@ void main(){
     return createStory(ctx, A, make, { clamp, S, u, mix, R, smooth });
   });
   const device = hardware();
-  startMix();
-  const [{ render, cues }] = await Promise.all([story, device]);
+  const [{ render, passage, cues }] = await Promise.all([story, device]);
   signal.throwIfAborted();
   if (root.inert) return;
-  // Give the opening effects a chance to decode alongside the artwork.
-  // A slow audio response must never block the portfolio indefinitely.
-  if (decodeTask) {
-    let timeout;
-    await Promise.race([
-      decodeTask,
-      new Promise((resolve) => {
-        timeout = setTimeout(resolve, 2400);
-      }),
-    ]);
-    clearTimeout(timeout);
-    if (signal.aborted || root.inert) return;
-  }
   resizeStage();
   ready = true;
   show(0);
@@ -1044,13 +1089,34 @@ void main(){
   root.dataset.renderer = hw ? "webgl" : "canvas";
   root.dataset.phase = "ready";
 
+  function castOnPath() {
+    if (root.inert || !started || !passage.strike()) return;
+    // A cast returns control to the player, even when autoplay brought
+    // Harry here. Space can explicitly restart autoplay after the hit.
+    pause();
+    paused = false;
+    last = performance.now();
+    wake();
+    effect({ name: "charge", windup: release, v: 0.17, priority: 2 });
+    show(position);
+  }
+  listen(root, "click", (event) => {
+    if (!inStory) return;
+    const { left, right, top, bottom } = game.getBoundingClientRect();
+    if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom)
+      castOnPath();
+  });
   listen(window, "keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.key === "Tab") return;
     if (event.key === "Escape") return;
+    if (event.code === "KeyX") {
+      if (!event.repeat) castOnPath();
+      return;
+    }
     if (event.code === "KeyM") {
-      if (!event.repeat) {
+      if (started && !event.repeat) {
         silent = !silent;
-        if (!silent) startMix();
+        if (!silent) prepareMix();
         mixLevels();
       }
       return;
@@ -1060,7 +1126,6 @@ void main(){
       if (!event.repeat) pressStart();
       return;
     }
-    unlock();
     const steps = {
       ArrowDown: 2,
       ArrowUp: -2,
@@ -1069,10 +1134,14 @@ void main(){
       PageDown: 10,
       PageUp: -10,
     };
-    if (event.code === "Space" && !event.repeat) playing ? pause() : play();
-    else if (event.key === "Home") jump(0);
-    else if (event.key === "End") jump(155);
-    else if (event.key in steps) scrub(steps[event.key]);
+    if (event.code === "Space" && !event.repeat) {
+      if (playing) {
+        pause();
+        paused = true;
+      } else play();
+    } else if (event.key === "Home") jump(0);
+    else if (event.key === "End") onComplete();
+    else if (event.key in steps) scrub(steps[event.key], true);
     else return;
     event.preventDefault();
   });
@@ -1091,7 +1160,7 @@ void main(){
         playFrom = position;
         start = last;
       }
-      if (!silent) startMix();
+      if (!silent) prepareMix();
       wake();
     }
   });

@@ -11,8 +11,8 @@ const parts = [
   [5, 1051936, 52080, 34812],
 ];
 
-async function source(name, signal) {
-  const response = await fetch("/chamber/" + name, { signal });
+async function source(name, signal, priority = "auto") {
+  const response = await fetch("/chamber/" + name, { signal, priority });
   if (!response.ok) throw new Error("Could not load " + name);
   return response;
 }
@@ -72,20 +72,13 @@ export async function images(names, signal, { bitmap = false } = {}) {
   return Object.fromEntries(entries);
 }
 
-export function sounds(context, signal) {
-  return Promise.all(
-    // The score is the owner's Gringott Dungeon recording. It has no matching
-    // percussion loop, so that slot stays empty.
-    ["gringott-dungeon.mp3", null, "effects.mp3", "steps.pcm"].map(async (name) => {
-      if (!name) return null;
-      // A missing effect must not silence the other tracks.
-      try {
-        const bytes = await (await source(name, signal)).arrayBuffer();
-        return name.endsWith(".pcm") ? new Uint8Array(bytes) : await context.decodeAudioData(bytes);
-      } catch (error) {
-        if (!signal.aborted) console.warn("Could not load Chamber audio", name, error);
-        return null;
-      }
-    }),
-  );
+export async function sound(context, signal, name, priority) {
+  // A missing effect must not silence the other tracks.
+  try {
+    const bytes = await (await source(name, signal, priority)).arrayBuffer();
+    return name.endsWith(".pcm") ? new Uint8Array(bytes) : await context.decodeAudioData(bytes);
+  } catch (error) {
+    if (!signal.aborted) console.warn("Could not load Chamber audio", name, error);
+    return null;
+  }
 }
