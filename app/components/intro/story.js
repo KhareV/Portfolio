@@ -1,4 +1,6 @@
-import { characterFrames, stepDistance } from "./actors.js";
+import { castFrame } from "./casting.js";
+import { basiliskHead, enamel, hingeColumn, skinMap } from "./basilisk.js";
+import { airHalfTime, characterFrames, figureScale, jumpHeight, leapHalfTime, stepDistance } from "./fightCast.js";
 
 // Procedural pixel art, motion tracks and audio cues from Chamber Encore.
 // All scene state is scoped to one playback and released with the intro.
@@ -41,6 +43,14 @@ export function createStory(ctx, A, make, math) {
   function sprite(im, x, y, w = im.width, h = im.height) {
     c.drawImage(im, round(x), round(y), w, h);
   }
+  // Light falls off smoothly, as in a pre-rendered scene: halos are
+  // filtered and placed on half pixels instead of stepping in blocks.
+  function glow(im, x, y, w = im.width, h = im.height) {
+    const smooth = c.imageSmoothingEnabled;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(im, round(x), round(y), w, h);
+    c.imageSmoothingEnabled = smooth;
+  }
   function at(x, y, f) {
     c.save();
     c.translate(round(x), round(y));
@@ -56,63 +66,32 @@ export function createStory(ctx, A, make, math) {
     c = prev;
     return canvas;
   }
-  function pixels(im, f) {
-    let a = im.getContext("2d"),
-      b = a.getImageData(0, 0, im.width, im.height),
-      v = b.data;
-    for (let i = 0; i < v.length; i += 4) f(v, i, (i / 4) % im.width, floor(i / 4 / im.width));
-    a.putImageData(b, 0, 0);
-  }
   function prepare() {
     ctx.imageSmoothingEnabled = false;
-    A.snake = A.jaw;
     caveInit();
-    buildSnake();
-    let rawJaw = A.jaw;
-    // This layer is also composited during play. A readback-only canvas
-    // rounds translucent edge pixels differently in WebKit.
-    A.jaw = layer(192, 120, () => c.drawImage(rawJaw, 0, 0));
-    pixels(A.jaw, (v, i, x, y) => {
-      let col = floor(x / 64),
-        u = x % 64,
-        h = y % 60;
-      if (!v[i + 3]) return;
-      if (v[i + 2] > v[i] + 4) {
-        const lum = v[i] * 0.25 + v[i + 1] * 0.55 + v[i + 2] * 0.2;
-        const ramp = [
-          [10, 16, 29],
-          [18, 30, 47],
-          [27, 47, 68],
-          [37, 63, 85],
-          [47, 80, 104],
-          [61, 103, 128],
-          [77, 127, 151],
-          [98, 151, 175],
-          [129, 184, 200],
-          [160, 211, 219],
-          [203, 237, 237],
-          [227, 251, 245],
-        ];
-        v.set(ramp[clamp(round((lum - 8) / 21.5), 0, 11)], i);
-      }
-      if (col < 2) {
-        let along = u - (col ? 9 : 10) + (h - 20) * (col ? 0.4 : 0.04);
-        let edge = S(along, -6, 6);
-        v[i + 3] = round(v[i + 3] * edge);
-      } else {
-        v[i + 3] = round(v[i + 3] * S(h + abs(u - 21) * 0.21, 1, 12));
-      }
-    });
     buildMotion();
     makeEffects();
     makeHud();
   }
   const ink = "#08060c";
+  const drawHead = basiliskHead(make);
   const frameFor = characterFrames(make);
+  // Wand positions measured while staging the fight use their own atlas,
+  // so they never change which sheet a pose on screen is drawn from.
+  const measureFor = characterFrames(make);
+  const passageFires = [
+    [-37, 92],
+    [37, 92],
+    [-81, 328],
+    [-81, 478],
+    [77, 386],
+    [-50, 254],
+    [49, 201],
+  ];
   function drawActor([x, y], kind, view, flip, mode, frame, alpha, measure) {
     const speaking = view >= 0 && words.some(([start, end, speaker, , sub]) =>
       speaker === kind && T >= start && T < end && speechFrame(T - start, sub));
-    const { source, tip } = frameFor(kind, view, mode, frame, speaking);
+    const { source, tip } = (measure ? measureFor : frameFor)(kind, view, mode, frame, speaking);
     if (!measure)
       at(x, y, () => {
         c.globalAlpha *= alpha;
@@ -120,7 +99,7 @@ export function createStory(ctx, A, make, math) {
         c.drawImage(...source);
       });
     const point = [round(x) + (flip ? -tip[0] - 1 : tip[0]), round(y) + tip[1]];
-    if (!measure && kind === 0 && mode !== "cast" && T < 113) {
+    if (!measure && kind === 0 && !/^(cast|flick)/.test(mode) && T < 113) {
       // A tiny pilot light, separate from the charging and impact effects.
       const [tx, ty] = point;
       rect(tx - 1, ty - 1, 3, 3, "#ff8126aa");
@@ -136,6 +115,12 @@ export function createStory(ctx, A, make, math) {
     const view = mode === "cast" ? clamp(round(3.45 * slope), -1, 1) : 0;
     const frame = round(weight * (mode === "jump" ? 17 : 7));
     return drawActor(p, 0, view, aim[0] < p[0], mode, frame, 1, measure);
+  }
+  // Pick the line of action once, at release. Crossing an angle threshold
+  // during the follow-through must not flip the stance or redirect the wand.
+  function castPose(p, beat, age, measure = false) {
+    const { view, flip, degrees, boss } = beat;
+    return drawActor(p, 0, view, flip, boss ? "castAt" : "flickAt", castFrame(age), 1, measure, degrees);
   }
   function person(
     x, y, dir, mode = "idle", phase = 0, kind = 0, aim = 0, bend = 0, alpha = 1, measure = false,
@@ -155,49 +140,22 @@ export function createStory(ctx, A, make, math) {
     }
     return drawActor([x, y], kind, view, flip, mode, frame, alpha, measure);
   }
-  const tex = new Uint32Array(256 * 40),
-    hotTex = new Uint32Array(256 * 40);
-  function buildSnake() {
-    const pal = [
-      [10, 16, 29],
-      [18, 30, 47],
-      [27, 47, 68],
-      [37, 63, 85],
-      [47, 80, 104],
-      [61, 103, 128],
-      [77, 127, 151],
-      [98, 151, 175],
-      [129, 184, 200],
-      [160, 211, 219],
-      [203, 237, 237],
-      [227, 251, 245],
-    ];
-    for (let y = 0; y < 40; y++)
-      for (let x = 0; x < 256; x++) {
-        const v = (y - 19.5) / 20,
-          a = Math.asin(v) * 3.15,
-          row = floor(a),
-          q = a - row;
-        let u = x / 7.35 + 0.5 * (row & 1) + 0.45 * v * v + 0.39 * abs(q - 0.5) * 2;
-        const n = floor(u),
-          p = u - n,
-          seed = R(n + 77, row);
-        let shade = 2 + 4.75 * (1 - abs(v) ** 1.8) - 0.7 * abs(v) + 1.05 * seed;
-        shade += p < 0.15 ? -3.45 : p < 0.26 ? 1.72 : p > 0.85 ? -1.4 : 0;
-        shade += q < 0.105 ? -2.75 : q < 0.32 ? 1.43 : q > 0.8 ? -1.48 : 0;
-        if (p > 0.23 && p < 0.52 && q > 0.23 && q < 0.47) shade += seed > 0.35 ? 1.8 : 0.5;
-        if (abs(v) > 0.92) shade = 0.18;
-        else if (abs(v) > 0.87) shade = 1.6;
-        const [r, g, b] = pal[clamp(round(shade), 0, pal.length - 1)],
-          i = 256 * y + x;
-        tex[i] = (255 << 24) | (b << 16) | (g << 8) | r;
-        hotTex[i] =
-          (255 << 24) |
-          (round(b * 0.43 + 43) << 16) |
-          (round(g * 0.56 + 73) << 8) |
-          min(255, r + 118);
-      }
-  }
+  // Fire keeps the value ramp of the scales: ember in the seams, amber on
+  // the crowns and a pale yellow glint.
+  const hot = enamel.map((color) => {
+    const r = color & 255, g = (color >> 8) & 255, b = (color >> 16) & 255;
+    const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+    return (255 << 24) | (round(min(255, lum * 0.62)) << 16) |
+      (round(min(255, lum * 1.02 + 6)) << 8) | round(min(255, lum * 1.3 + 46));
+  });
+  // Frost lifts the same ramp towards white, so the scales stay legible.
+  const cold = enamel.map((color) => {
+    const r = color & 255, g = (color >> 8) & 255, b = (color >> 16) & 255;
+    const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+    return (255 << 24) | (round(min(255, lum * 0.8 + 110)) << 16) |
+      (round(min(255, lum * 0.92 + 70)) << 8) | round(min(255, lum * 0.85 + 48));
+  });
+  const neckLength = 32;
   // The room is 1.44 times deeper in floor space than on the display.
   // Store one uninterrupted track, including the part behind the arch.
   const trail = [[0, -400, 0]],
@@ -286,34 +244,50 @@ export function createStory(ctx, A, make, math) {
         4 * S(l, 126, 205) * sin(s * 0.061 - t * 1.77));
     return [p[0] - sin(angle) * wig, p[1] + (cos(angle) * wig) / 1.44];
   }
+  const spacing = 1.56, targetPlate = 99, impactDistance = spacing * targetPlate;
+  const shockSpeed = 260;
   function coil(t, f = action(t)) {
-    const out = [],
-      u = bodyPoint(f.s - 1, t, 1),
-      v = bodyPoint(f.s + 1, t, 0);
+    const out = [];
+    const dx = f.side * cos(f.ang), dy = sin(f.ang);
+    let x = f.x + 2 * dx, y = f.y + 2 * dy / 1.44 - f.lift;
+    let angle = atan2(-dy, -dx);
     for (let j = 0; j <= 128; j++) {
-      let l = j * 1.56,
-        p = bodyPoint(f.s - l, t, l);
-      if (p[1] < -90 && j > 2) break;
+      const l = j * spacing;
       let r =
-        (12.65 + 3.6 * S(l, 0, 49) - 2.35 * S(l, 77, 130)) * (1 - 0.97 * S(l, 121, 202)) + 0.26;
+        (13.8 + 4.3 * S(l, 0, 46) - 2.45 * S(l, 77, 130)) * (1 - 0.81 * S(l, 123, 208));
       let lift = mix(f.lift, 3.1, S(l, 0, 42)) * (1 - S(l, 125, 202));
-      let dx = f.side * cos(f.ang),
-        dy = sin(f.ang) / 1.44;
-      let k = S(l, 57, 0),
-        step = l * (1 - S(l, 0, 35));
-      // Smooth displacement goes to zero at the shoulders. Its derivative
-      // leaves the head exactly along the projected spine.
-
-      p[0] += (f.ax + dx * 2) * k + step * ((v[0] - u[0]) * 0.5 - dx);
-      p[1] += (f.ay + dy * 2) * k + step * ((v[1] - u[1]) * 0.5 - dy);
-
-      out.push([...p, r, l, lift]);
+      // Compression travels down the neck after the strike. Both
+      // ends stay pinned to the authored jaw and body trajectory.
+      const neck = S(l, 0, 19) * S(l, 68, 28);
+      const tighten = pulse(f.bt - l / 220, -0.55, -0.24, -0.12, 0.14);
+      const recoil = pulse(f.bt - l / 220, 0, 0.15, 0.21, 0.5);
+      lift += neck * (3.4 * tighten - 1.55 * recoil + 1.6 * f.sp);
+      r += neck * (1.2 * tighten + 0.9 * f.sp - 0.45 * recoil);
+      // A pulse begins at the struck plate and travels in both directions.
+      const shock = pulse(f.hit - abs(impactDistance - l) / shockSpeed, 0, 0.09, 0.14, 0.38);
+      lift += shock * 2.1 * S(l, 0, 32);
+      r += shock * 0.72;
+      if (j) {
+        // March backwards from the jaw, steering towards a point a few
+        // plates ahead along the guide. Each link has fixed projected
+        // length. Limit curvature so the inside of a bend cannot fold.
+        const look = 12 + 8 * f.sp * S(l, 72, 5);
+        const guide = bodyPoint(f.s - l - look, t, l + look);
+        const bearing = atan2((guide[1] - lift - y) * 1.44, guide[0] - x);
+        const delta = atan2(sin(bearing - angle), cos(bearing - angle));
+        const limit = spacing / (r + 4);
+        angle += clamp(delta * 0.28, -limit, limit);
+        x += spacing * cos(angle);
+        y += spacing * sin(angle) / 1.44;
+      }
+      if (y + lift < -90 && j > 2) break;
+      out.push([x, y + lift, r, l, lift]);
     }
     return out;
   }
 
   const coverage = new Float32Array(38400),
-    segment = new Float32Array(38400),
+    surface = new Uint16Array(38400),
     bands = [];
   function band(i) {
     if (!bands[i]) {
@@ -326,9 +300,9 @@ export function createStory(ctx, A, make, math) {
     b.v.fill(0);
     return b;
   }
-  const rgba = new Uint32Array(38400),
-    depth = new Float32Array(38400);
-  function drawSnake(points, f, alpha = 1) {
+  const depth = new Float32Array(38400);
+  const light = new Int8Array(38400);
+  function drawSnake(points, f, fire, alpha = 1) {
     if (points.length < 2) return;
     let { x, y, lift: h } = f;
     let ox = 120 - cam[0],
@@ -337,18 +311,20 @@ export function createStory(ctx, A, make, math) {
       hi = 0,
       xmin = 240,
       xmax = 0;
-    rgba.fill(0);
     coverage.fill(2);
-    const impactOffset = 154;
+    const headDepth = y + sin(f.ang) * 12;
+    const wave = f.hit * shockSpeed;
+    const flash = f.hit > 0 && f.hit < 0.47 ? (fire ? hot : cold) : null;
     c.save();
-    c.globalAlpha = alpha * 0.32;
-    c.fillStyle = "#1b3030";
+    c.globalAlpha = alpha * 0.39;
+    c.fillStyle = "#0d2024";
     c.beginPath();
     for (let n = points.length - 1; n >= 0; n--) {
       let [X, Y, r, l] = points[n];
       if (n % 3 === 0 && Y > -72) {
-        c.moveTo(X + r + 1, Y);
-        c.ellipse(X + 1, Y + 1, r * 0.97, r * 0.61, 0, 0, 2 * PI);
+        const shadow = r * (1 - min(0.18, points[n][4] * 0.015));
+        c.moveTo(X + shadow + 1, Y + 1);
+        c.ellipse(X + 1, Y + 1, shadow, shadow * 0.68, 0, 0, 2 * PI);
       }
       let P = points[max(0, n - 2)],
         Q = points[min(points.length - 1, n + 2)],
@@ -357,11 +333,14 @@ export function createStory(ctx, A, make, math) {
         inv = 1 / (hypot(vx, vy) || 1);
       vx *= inv;
       vy *= inv;
+      // The key light stays above the coil on screen through both turns.
+      const slope = vx * 1.62 - vy * 0.77;
+      // The hinge sorts with the skull when an actor crosses the neck.
+      const layerDepth = l < neckLength ? mix(headDepth, Y, S(l, 14, neckLength)) : Y;
       let z = Y + oy - points[n][4],
         X0 = X + ox;
       // Rasterize an elliptical sweep. The center depth picks the visible scale at
       // bends. A rounded cap closes the outer edge even at the fastest turns.
-      let source = tex;
       let ri = 1 / r,
         rs = r * r;
       let x1 = max(0, Math.ceil(X0 - r)),
@@ -380,23 +359,21 @@ export function createStory(ctx, A, make, math) {
             w = dx * vx + dy * vy,
             edge = dSq / rs;
           if (coverage[i] <= edge) continue;
-          let tx = clamp(round(l - w), 0, 255),
+          let tx = round(l - w) + hingeColumn,
             v = (-dx * vy + dy * vx) * ri;
-          let ty = clamp(round(19.5 + v * 19.5), 0, 39);
-          let col = source[tx + (ty << 8)];
-          if (
-            f.hit > 0 &&
-            f.hit < 0.47 &&
-            abs(l - impactOffset + f.hit * 325) < 11 &&
-            R(tx, ty) > 0.64
-          )
-            col = hotTex[tx + (ty << 8)];
-          if (edge > 0.9) col = 0xff1c110a;
-          else if (edge > 0.78) col = 0xff392616;
-          else if (abs(w) > 3 && edge > 0.6) col = 0xff553f25;
-          rgba[i] = col;
-          depth[i] = Y;
-          segment[i] = l;
+          let ty = clamp(round(31.5 + v * 31.5), 0, 63);
+          // At the hinge the skin continues under the swept brow.
+          // Shade across the neck instead of darkening a circular end cap.
+          if (n === 0 && w > 0) edge = v * v + 0.35 * (w * ri) ** 2;
+          // A single broad reflection crosses the back. Let the belly
+          // fall into cool shadow and tuck the neck under the brow.
+          const shade = 0.55 - 3.28 * edge - slope * v;
+          // Sixteenths of a palette step, so the cylinder ramp stays smooth.
+          light[i] = round(16 * (shade - max(0, 1 - (tx - hingeColumn) / 14) * 0.4));
+          // Keep the nearest sample only. Resolving the lighting here
+          // would shade each pixel repeatedly on overlapping bends.
+          surface[i] = tx + (ty << 8);
+          depth[i] = layerDepth;
           coverage[i] = edge;
           if (yy < lo) lo = yy;
           if (yy > hi) hi = yy;
@@ -416,10 +393,27 @@ export function createStory(ctx, A, make, math) {
       used = 0;
     for (let y = lo; y <= hi; y++)
       for (let i = y * 240 + xmin; i <= y * 240 + xmax; i++) {
-        if (!rgba[i]) continue;
+        const edge = coverage[i];
+        if (edge > 1) continue;
+        const index = surface[i];
+        const tx = (index & 255) - hingeColumn;
+        // The form comes from the light across the coil. The scales ride
+        // on top, strongest in the half-light and faint in the belly shadow.
+        const form = 6.4 + light[i] * 0.07;
+        const relief = 0.36 + 0.34 * clamp((form - 1.5) / 5);
+        const value = clamp(round(form + relief * (skinMap[index] - 5.8)), 1, 10);
+        let color = enamel[value];
+        if (edge > 0.9) color = enamel[1];
+        else if (edge > 0.8) color = enamel[min(5, value)];
+        else if (flash) {
+          // The whole scale heats in the core of the wave, only the glints
+          // catch it at the edges, so the pattern survives the flash.
+          const front = abs(abs(tx - impactDistance) - wave);
+          if (front < 4 || (front < 8 && value > 6)) color = flash[value];
+        }
         let k = 0;
         while (k < levels.length && depth[i] >= levels[k]) k++;
-        layers[k].v[i] = rgba[i];
+        layers[k].v[i] = color;
         used |= 1 << k;
       }
     layers.forEach(({ g, im, buf }, i) => {
@@ -442,15 +436,18 @@ export function createStory(ctx, A, make, math) {
         c.globalAlpha = 1;
       });
     });
-    const { side, hit, ang, st, ko } = f;
+    const { side, ang, st } = f;
     let xx = x + side * 19 * cos(ang),
       yy = y + sin(ang) * 12 + 3;
     c.save();
     c.globalAlpha = alpha;
-    ellipse(xx, yy, 21 - 8 * abs(sin(ang)), 7 + 6 * abs(sin(ang)), "#07121a48");
-    ellipse(xx, yy, 13, 4, "#07121a47");
+    c.translate(xx, yy);
+    c.rotate(atan2(sin(ang) / 1.44, side * cos(ang)));
+    const length = 23 - 6 * abs(sin(ang));
+    ellipse(0, 0, length, 9, "#07121a42");
+    ellipse(0, 0, length - 2, 6, "#07121a40");
     c.restore();
-    queue((levels.find((v) => v > y + sin(ang) * 12) ?? (levels.at(-1) ?? y) + 1) - 0.0003, () =>
+    queue((levels.find((v) => v > headDepth) ?? (levels.at(-1) ?? y) + 1) - 0.0003, () =>
       at(x, y - h, () => {
         c.globalAlpha = alpha;
         if (T < 71.2) {
@@ -466,104 +463,24 @@ export function createStory(ctx, A, make, math) {
           c.closePath();
           c.clip();
         }
-        // A dorsal plate, articulated mandible and recessed eyes share one world
-        // orientation. Project each vertex to floor space before applying height.
-        const D = side * cos(ang),
-          E = sin(ang),
-          open = f.gape * (0.31 + 0.69 * S(E, -0.86, 0.29)),
-          wide = 0.84,
-          stretch = 1.34;
-        const point = (s, v, z) => [s * D - v * E, (s * E + v * D) / 1.44 - z];
-        const plate = (col, rings) => poly(col, ...rings.flatMap((v) => point(...v)));
-        const stripe = (col, w, ...vs) => line(col, w, ...vs.flatMap((v) => point(...v)));
-        const jawZ = (q) => -0.6 - (open * 5.5 * q) / 37;
-        const chin = [
-          [3, 0],
-          [9, -9],
-          [23, -8],
-          [33, -5],
-          [37, 0],
-          [33, 5],
-          [23, 8],
-          [9, 9],
-        ];
-        let rim = (scale, z) => chin.map(([s, v]) => [s * scale, v * scale, jawZ(s) + z]);
-        plate("#0a121e", rim(1, -2.1));
-        plate("#31465f", rim(0.99, -0.7));
-        plate("#83adbb", rim(0.97, 0.35));
-        plate("#131526", rim(0.94, 1.2));
-        if (open > 0.04) {
-          plate("#5b2633", rim(0.915, 1.65));
-          plate("#210e1b", rim(0.84, 2.25));
-          stripe(
-            "#a94c41",
-            1.7,
-            [22, 0, jawZ(22) + 2.5],
-            [31, 0, jawZ(31) + 2],
-            [35, 0, jawZ(35) + 1.5],
-          );
-          for (let q of [-1, 1]) {
-            plate("#1f1622", [
-              [6, q * 7, 0],
-              [18, q * 6, jawZ(18) + 1],
-              [27, q * 4, 3 + 5 * open],
-              [12, q * 7, 6],
-            ]);
-            stripe("#8e4d43", 1, [16, q * 5, 1], [21, q * 5, 4 + open * 3]);
-          }
-        }
-        const top = (s) => 3.45 + open * (s - 3) * 0.195;
-        for (let i = 0; i < 4; i++) {
-          let w = i === 0 ? 1 : 0.98;
-          plate(
-            ["#0c111b", "#193043", "#335470", "#527b8b"][i],
-            chin.map(([s, v]) => [s * w, v * w, top(s) - 3.8 + i * 0.95]),
-          );
-        }
-        for (let k of [-1, 1]) {
-          if (open > 0.12 && D * k > -0.63) {
-            for (let a of [26, 32]) {
-              let v = (a === 26 ? 6 : 4) * k,
-                z = top(a) - 2,
-                deep = (a === 26 ? 4 : 7) * open;
-              plate("#ffe3b2", [
-                [a - 2, v, z],
-                [a + 1.5, v, z],
-                [a - 1, v, z - deep],
-              ]);
-              stripe("#fffcea", 0.95, [a, v, z], [a - 1, v, z - deep * 0.82]);
-            }
-          }
-        }
-        c.save();
-        c.transform(
-          E * wide,
-          (-D * wide) / 1.44,
-          D * stretch,
-          (E / 1.44 - 0.195 * open) * stretch,
-          0,
-          -top(0),
-        );
-        c.drawImage(A.jaw, 128, 0, 42, 38, -21, -10, 42, 38);
-        c.restore();
-        for (let k of [-1, 1]) {
-          let s = 15,
-            lat = k * 6.7,
-            z = top(s) + 0.1;
-          let [ex, ey] = point(s, lat, z);
-          if (ko > 0.4 || (hit > 0.41 && hit < 0.58))
-            stripe("#102136", 2, [s - 3, lat, z], [s + 3, lat, z]);
-          else {
-            ellipse(ex, ey, 2.4, 1.65, "#21141a");
-            rect(ex - 1, ey - 1, 3, 2, "#e88315");
-            dot(ex, ey, "#291302");
-            dot(ex - 1, ey - 1, "#ffff95");
-          }
-        }
-        if (open > 0.47 && st > -0.25 && st < 0.01) {
-          let [mx, my] = point(35, 0, 2);
-          ellipse(mx, my, 3, 2, "#7b962d");
-          dot(mx, my - 1, "#eff79c");
+        const hx = round(x) + ox, hy = round(y - h) + oy;
+        const head = drawHead(f, (u, v) => {
+          const px = hx + u, py = hy + v;
+          if (px < 0 || px >= 240 || py < 0 || py >= 160) return false;
+          const index = py * 240 + px;
+          return coverage[index] <= 1 && (surface[index] & 255) < hingeColumn + neckLength;
+        });
+        c.drawImage(head, -head.width / 2, -head.height / 2);
+        // Keep the bead visible through the turn, even on a rear view.
+        if (st > -0.4 && st < 0) {
+          const build = S(st, -0.4, -0.03);
+          const mx = f.mouth[0] - round(x), my = f.mouth[1] - round(y - h);
+          c.save();
+          c.globalAlpha *= build;
+          c.globalCompositeOperation = "lighter";
+          glow(A.venomLight, mx - 10, my - 10, 20, 20);
+          c.restore();
+          venomBead(mx, my, build);
         }
       }),
     );
@@ -620,9 +537,10 @@ export function createStory(ctx, A, make, math) {
         ".....1........",
       ],
     ];
-    A.fx = [
+    const fxSets = [
       ["#a52e26", "#f16c38", "#ffb880", "#fff5dc"],
       ["#db7b17", "#fab719", "#ffe96b", "#fffcea"],
+      ["#3670a4", "#72bfdb", "#b6f1fa", "#f1ffff"],
     ].map((colors) =>
       marks.map((rows) =>
         layer(rows[0].length, rows.length, () =>
@@ -634,7 +552,16 @@ export function createStory(ctx, A, make, math) {
         ),
       ),
     );
+    A.fx = fxSets.slice(0, 2);
+    // Spells cast at the Basilisk: blue ice, amber fire.
+    A.fxBoss = [fxSets[2], fxSets[1]];
     A.dialog = new Map();
+  }
+  function bossSpark(x, y, r, fire = true) {
+    let i = r < 3 ? 0 : r < 6 ? 1 : 2 + (floor(T * 13) % 2),
+      im = A.fxBoss[+fire][i];
+    let w = max(3, round(r * 1.78));
+    sprite(im, x - w / 2, y - w / 2, w, w);
   }
   function spark(x, y, r, fire = true) {
     let i = r < 3 ? 0 : r < 6 ? 1 : 2 + (floor(T * 13) % 2),
@@ -643,14 +570,6 @@ export function createStory(ctx, A, make, math) {
     sprite(im, x - w / 2, y - w / 2, w, w);
   }
 
-  function box(x, y, w, h, col = "#161520") {
-    for (let [i, f] of ["#1a171a", "#fffceb", "#8e887d", col].entries()) {
-      c.fillStyle = f;
-      c.beginPath();
-      c.roundRect(x + i, y + i, w - 2 * i, h - 2 * i, 4 - i * 0.6);
-      c.fill();
-    }
-  }
   // Each symbol is painted at its native pixel size. Only the rim casts a shadow.
   function stamp(x, y, rows, colors) {
     for (let j = 0; j < rows.length; j++)
@@ -1120,7 +1039,6 @@ export function createStory(ctx, A, make, math) {
   const shifts = pace.slice(4, -1).filter((_, i) => i % 2 === 0 && _[0] < 111);
   const bites = [73.5, 86.56, 95.6, 108.58];
   const leaps = bites.map((t) => t + 0.025);
-  const airHalfTime = 0.21, leapHalfTime = 0.36;
   function nearEvent(list, t) {
     let e = list[0];
     for (let q of list) if (abs(q - t) < abs(e - t)) e = q;
@@ -1141,10 +1059,13 @@ export function createStory(ctx, A, make, math) {
       hurt = pulse(hit, 0, 0.11, 0.15, 0.61);
     let s = rail(t) - 33,
       [x, y] = bodyPoint(s, t, 0);
+    // The low passes approach from below the player. Aim the bite
+    // upstage and carry the neck through the leap before recovering.
+    const reach = pulse(bt, -0.47, -0.04, 0.025, 0.47) * S(y, 16, 43);
     const lift =
-      3 +
-      1.9 * wind +
-      1.55 * sp +
+      3 + 3 * reach +
+      4.2 * wind +
+      4.3 * sp +
       0.92 * hurt +
       4.5 * pulse(t, 69.2, 69.88, 70.4, 71.52) -
       1.5 * ko;
@@ -1171,41 +1092,43 @@ export function createStory(ctx, A, make, math) {
       let d = rel + turn(rel, demand);
       theta += clamp(d, -1.04, 1.04) * windup;
     }
-    const ax = 12 * (cos(theta) - cos(neck)),
-      ay = (12 / 1.44) * (sin(theta) - sin(neck));
+    theta -= 0.26 * cos(theta) * reach;
+    const ax = 12 * (cos(theta) - cos(neck)) + 4 * cos(theta) * reach,
+      ay = (12 / 1.44) * (sin(theta) - sin(neck)) - 2 * reach;
     x += ax;
     y += ay;
+    // The two diagonal passes cross behind the player. Reach downstage
+    // into the takeoff lane and sweep past the feet before rejoining the
+    // rail. Use the scheduled mark, independent of scrub direction.
+    // Start the turn before the heavier coil loads up behind the neck.
+    const dive = pulse(bt, -0.98, -0.015, 0.045, 0.57);
+    const direction = abs(t - bites[1]) < 1 ? 1 : abs(t - bites[3]) < 1 ? -1 : 0;
+    if (dive && direction) {
+      const [tx, ty] = path(route, t - bt);
+      const bearing = PI / 2 - direction * (0.57 - 0.38 * S(bt, 0.02, -0.22));
+      theta += turn(theta, bearing) * dive;
+      x = mix(x, tx + direction * (-13 + 18 * Math.tanh(6 * bt)), dive);
+      y = mix(y, ty - 13 + 24 * bt, dive);
+    }
     let side = cos(theta) < 0 ? -1 : 1,
       ang = atan2(sin(theta), abs(cos(theta)));
-    let hd = ang < -0.7 || ang > 1.09 ? 2 : abs(ang) > 0.48 ? 1 : 0;
-    const ref = [0.038, 0.36, PI / 2][hd];
-    let vx = 38 * cos(ang),
-      vy = 26 * sin(ang),
-      rot = atan2(vy, vx) - ref,
-      stretch = hypot(vx, vy) / [44, 36.1, 26][hd];
+    const vx = 38 * cos(ang),
+      vy = 26 * sin(ang);
     let gape = max(
       pulse(t, 69.82, 70.2, 70.94, 71.44),
       pulse(bt, -0.48, -0.2, 0.02, 0.164),
       pulse(st, -0.39, -0.13, 0.05, 0.33),
       pulse(t, 111.93, 112.16, 112.56, 112.99),
     );
-    const jaw = round(gape * 3),
-      mouth = [x + side * vx * 0.94, y - lift + vy * 0.94 - 1.8],
+    const mouth = [x + side * vx * 0.94, y - lift + vy * 0.94 - 1.8],
       skull = [x + side * vx * 0.51, y - lift + vy * 0.51 - 4];
     return {
       x,
       y,
       s,
-      ax,
-      ay,
       lift,
       gape,
       side,
-      hd,
-      rot,
-      stretch,
-      ref,
-      jaw,
       ang,
       skull,
       mouth,
@@ -1466,8 +1389,7 @@ export function createStory(ctx, A, make, math) {
   }
   function fighters(t, f, beat, age, fire, mark, q) {
     let hop = nearEvent(leaps, t),
-      air = u(hop, -airHalfTime, airHalfTime),
-      jump = 4 * air * (1 - air),
+      height = jumpHeight(hop),
       leaping = abs(hop) < leapHalfTime;
     let hurt = nearEvent(wounds, t),
       stun = pulse(hurt, 0, 0.08, 0.16, 0.44),
@@ -1478,8 +1400,9 @@ export function createStory(ctx, A, make, math) {
     let p = path(route, t - 0.14),
       d = path(route, t + 0.14),
       sign = d[0] > p[0] ? 1 : -1;
+    // The foot shadow stays on the paving when the head passes underneath.
+    shadowAt(hero, 10 - (height * 3) / 11);
     queue(y, () => {
-      shadowAt(hero, 10 - jump * 3);
       if ((leaping && abs(hop) > 0.18 && abs(hop) < 0.29) || stun > 0.2) {
         for (let i = 0; i < 7; i++) {
           let r = R(i, 10);
@@ -1495,20 +1418,27 @@ export function createStory(ctx, A, make, math) {
       c.save();
       let brace = pulse(f.bt, -0.7, -0.46, -0.38, -0.17),
         wand;
-      const dodge = abs(f.bt) < 1 ? action(t - f.bt).skull : f.skull;
+      // Face the approaching head through the entire leap. Tracking its
+      // current position turned the figure around in midair.
+      const dodge = leaping || brace ? action(t - f.bt - 0.2).skull : f.skull;
       if (stun > 0.05) {
         if (floor(t * 20) % 2) c.globalAlpha = 0.72;
         wand = duelPose(hero, f.skull, "hurt", stun);
       } else if (leaping) {
-        c.translate(0, -round(11 * jump));
+        c.translate(0, -round(height));
         wand = duelPose(hero, dodge, "jump", u(hop, -leapHalfTime, leapHalfTime));
       } else if (pre) {
-        wand = duelPose(hero, mark, "cast", S(age, -0.245, -0.01) * S(age, 0.395, 0.14));
+        wand = castPose(hero, beat, age);
+      } else if (t >= 99.72 && t < 100.63) {
+        // The close pass crosses overhead. Hold the look upstage
+        // through release instead of turning with subpixel foot drift.
+        const guard = pulse(t, 99.72, 99.97, 100.31, 100.63);
+        wand = drawActor(hero, 0, t < 99.92 ? -1 : -2, false, "brace", round(7 * guard), 1, false);
       } else if (brace > 0.05) {
         wand = duelPose(hero, dodge, "brace", brace);
       } else wand = gait(route, t, mark);
       if (pre && age < 0 && stun < 0.05 && !leaping) {
-        spark(...wand, 2 + q * 4, fire);
+        bossSpark(...wand, 2 + q * 4, fire);
         for (let i = 0; i < 4; i++) {
           let a = i * 1.57 + t * 6,
             r = 2 + 8 * (1 - q);
@@ -1518,7 +1448,7 @@ export function createStory(ctx, A, make, math) {
       if (flash && beat) {
         c.globalCompositeOperation = "lighter";
         c.globalAlpha = 0.46 * S(abs(age), 0.15, 0);
-        sprite(A.shine, wand[0] - 17, wand[1] - 17, 34, 34);
+        glow(fire ? A.shine : A.frost, wand[0] - 17, wand[1] - 17, 34, 34);
       }
       c.restore();
       if (hurt >= 0 && hurt < 0.41) {
@@ -1530,7 +1460,39 @@ export function createStory(ctx, A, make, math) {
       scatter([pos[0], pos[1] + 5], f.bt / 0.36, ["#d4d5b2", "#acb796", "#707967"], 11);
     }
   }
-  function venom(t) {
+  const venomColors = {
+    d: "#1a2b2a", s: "#4e6425", g: "#90b92c", y: "#d6ec52", w: "#ffffc0",
+  };
+  const drops = [
+    ["dgd", "dyd", ".d."],
+    [".ddd.", "dwygd", "dyygd", "dggsd", ".ddd."],
+    ["..ddd..", ".dyygg.", "dywwygd", "dyyggsd", "dgggsdd", ".dssd..", "..dd..."],
+  ];
+  function venomBead(x, y, size) {
+    if (size < 0.08) return;
+    const n = min(2, floor(size * 3));
+    stamp(round(x) - n - 1, round(y) - n - 1, drops[n], venomColors);
+  }
+  // Keep a shaded meniscus on the stone after the splash collapses.
+  function puddle([x, y], age, fade) {
+    if (!fade) return;
+    const spread = S(age, 0, 0.14);
+    const w = round((3 + 6 * spread) * fade);
+    if (!w) return;
+    rect(x - w, y, 2 * w, 2, "#364727ac");
+    rect(x - w + 2, y + 2, max(1, 2 * w - 5), 1, "#536428ae");
+    rect(x - w + 1, y - 1, 2 * w - 2, 2, "#89a327cf");
+    if (w < 4) return;
+    rect(x - w + 3, y - 2, w, 1, "#98bc25d9");
+    rect(x - w + 2, y - 1, 3, 1, "#e5ef67");
+    dot(x + w - 3, y, "#d6e456");
+    const bubble = floor(age * 10) % 6;
+    if (bubble < 3) {
+      rect(x + 1, y - 2 - bubble, 2, 2, "#adc530");
+      dot(x + 1, y - 2 - bubble, "#f6ffad");
+    }
+  }
+  function venom(t, foe) {
     for (let v of volleys) {
       let f = t - v.s;
       if (f < 0 || f > 3.1) continue;
@@ -1547,22 +1509,96 @@ export function createStory(ctx, A, make, math) {
           let p = pos(k),
             b = pos(clamp(k - 0.054));
           ellipse(p[0], ground, 4, 2, "#19231e6b");
-          queue(ground + (connect ? 8 : 0), () => {
-            line("#576124", 2, ...b, ...p);
-            ellipse(...p, 3.6, 3.4, "#26341d");
-            ellipse(p[0], p[1] - 0.6, 2.7, 2, "#98b52d");
-            dot(p[0] - 1, p[1] - 2, "#ecff91");
+          // Until the bead clears the jaw, draw above the projected
+          // snout even on a strike directed upstage.
+          const depth = ground + (connect ? 8 : 0);
+          const snout = foe.y + sin(foe.ang) * 12;
+          queue(f < 0.2 ? max(depth, snout + 1) : depth, () => {
+            if (f > 0.1) {
+              const tail = pos(clamp(k - 0.105));
+              dot(...tail, "#b0c63b");
+              rect(...b, 2, 2, "#537329");
+              dot(...b, "#bbd644");
+            }
+            venomBead(...p, 1);
           });
         } else {
           const r = S(f, 3.1, 2.04) * (connect ? S(f, 1.25, 1.54) : 1);
-          ellipse(...end, 8 * r, 3 * r, "#445120ad");
-          ellipse(end[0] - 1, end[1] - 1, 5 * r, 1.4 * r, "#87963f90");
+          puddle(end, f - 1.25, r);
           if (!connect) scatter(end, (f - 1.25) * 2, acid, 9);
         }
       }
     }
   }
-  function spellFx(t, beat, age, fire) {
+  // The two spells read differently in silhouette. Draw pointing right
+  // with the hot core at column 13, then turn in the native pixel grid.
+  const flame = [
+    ".......1..........",
+    "........21.1111...",
+    "...11...12233221..",
+    ".....222333443321.",
+    "....1122334444321.",
+    "11222233344444432.",
+    "....1222334444321.",
+    "......11223333221.",
+    ".....12221122211..",
+    "....1......111....",
+    "..................",
+  ];
+  const shard = [
+    ".......2..........",
+    "........3.........",
+    ".........41.......",
+    ".........2431.....",
+    ".......123444431..",
+    "....12344444444443",
+    ".......112233321..",
+    ".........1321.....",
+    ".........31.......",
+    "........2.........",
+    ".......1..........",
+  ];
+  const fireInks = [null, "#e55318", "#ff9521", "#ffe64c", "#fffdd2"];
+  const iceInks = [null, "#2964a2", "#449edd", "#8ce9ff", "#f4ffff"];
+  function bolt([x, y], [x0, y0], [x1, y1], fire) {
+    const length = hypot(x1 - x0, y1 - y0) || 1;
+    const dx = (x1 - x0) / length, dy = (y1 - y0) / length;
+    const travel = hypot(x - x0, y - y0);
+    const colors = fire ? fireInks : iceInks;
+    const rows = fire ? flame : shard;
+    for (let j = -14; j <= 14; j++) {
+      for (let i = -14; i <= 14; i++) {
+        const u = round(dx * i + dy * j);
+        if (u < -travel - 1) continue;
+        const v = round(dx * j - dy * i);
+        const color = colors[rows[5 + v]?.[13 + u]];
+        if (color) dot(x + i, y + j, color);
+      }
+    }
+    if (travel < 6) return;
+    for (let n = 0; n < 5; n++) {
+      const behind = 6 + (n * 7 + floor(T * 42)) % 16;
+      if (behind > travel) continue;
+      const side = (n % 2 ? 1 : -1) * (2 + R(n, 97) * 3);
+      dot(x - behind * dx - side * dy, y - behind * dy + side * dx, colors[2 + n % 3]);
+    }
+  }
+  // Project the travelling source onto the ground before the figures
+  // are drawn. The pool follows the charge, then catches the impact.
+  function spill(beat, age, fire) {
+    const [x, y] = blend(beat.origin, beat.mark, S(age, 0, 0.44));
+    const height = max(0, (path(route, beat.s)[1] - beat.origin[1]) * (1 - clamp(age / 0.44)));
+    const strength = pulse(age, -0.32, 0, 0.46, 0.72);
+    if (!strength) return;
+    const w = round(28 + 22 * strength + 15 * pulse(age, 0.36, 0.47, 0.53, 0.68));
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha = strength * 0.46;
+    glow(fire ? A.shine : A.frost, x - w / 2, y + height - w / 4, w, round(w / 2));
+    c.restore();
+  }
+
+  function caveFx(t, beat, age, fire) {
     let p = beat.mark;
     if (age < 0.44) {
       const start = beat.boss
@@ -1612,13 +1648,86 @@ export function createStory(ctx, A, make, math) {
       }
     }
   }
+  function spellFx(t, beat, age, fire) {
+    let p = beat.mark;
+    if (age < 0.44) {
+      const start = beat.origin;
+      let k = age / 0.44,
+        head = blend(start, p, k);
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = 0.34;
+      glow(fire ? A.shine : A.frost, head[0] - 14, head[1] - 14, 28, 28);
+      c.restore();
+      if (beat.boss && age > 0.036) {
+        bolt(head, start, p, fire);
+        // A brief flare crosses the fireball as it rolls, while the
+        // ice shard retains a narrow point all the way to contact.
+        if (fire) {
+          const r = round(3 + 4 * sin(k * PI) ** 2);
+          const [x, y] = head;
+          for (const sign of [-1, 1]) {
+            for (let j = 1; j <= r; j++) {
+              const ink = fireInks[j < 3 ? 4 : j < r - 1 ? 3 : 2];
+              dot(x + sign * j, y - sign * round(j / 3), ink);
+              dot(x + sign * round(j / 3), y + sign * j, ink);
+            }
+          }
+        }
+      } else bossSpark(...head, fire ? 9 : 7, fire);
+    } else {
+      let k = (age - 0.44) / 0.74;
+      if (beat.boss) {
+        const flank = body[beat.flank];
+        if (flank) p = [flank[0], flank[1] - flank[4]];
+      }
+      let tone = fire ? amber : ["#effbff", "#90dfea", "#528ac5"];
+      scatter(p, k * 1.54, tone, fire ? 17 : 10);
+      if (k < 0.48) {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = 0.85 * (1 - k / 0.48);
+        glow(fire ? A.shine : A.frost, p[0] - 18, p[1] - 18, 36, 36);
+        c.restore();
+        bossSpark(...p, max(3, 14 * (1 - k * 2)), fire);
+        // Ice fractures into long needles. Cinders spread over a
+        // shorter arc and fall with the fading edge of the flash.
+        for (let j = 0; j < 7; j++) {
+          const a = j * 2.4 + 0.38;
+          const r = 3 + (18 + R(j, 5) * 20) * k;
+          const length = round((fire ? 5 : 10) * (1 - k / 0.48));
+          for (let i = 0; i < length; i++) {
+            const d = r + i;
+            const size = i < length * 0.42 ? 2 : 1;
+            rect(p[0] + cos(a) * d, p[1] + sin(a) * d + (fire ? k * k * 22 : 0),
+              size, size, tone[i < 2 ? 0 : j % tone.length]);
+          }
+        }
+      }
+    }
+  }
   const volleys = [];
   function choreograph() {
     for (let e of bossEvents) {
       let f = action(e.hit);
-      e.flank = 99;
-      let p = e.flank ? coil(e.hit, f)[e.flank] : null;
+      e.flank = targetPlate;
+      const p = coil(e.hit, f)[e.flank];
       e.mark = p ? [p[0], p[1] - p[4]] : f.skull;
+    }
+    for (const beat of events) {
+      const p = path(route, beat.s);
+      const dx = beat.mark[0] - p[0], dy = beat.mark[1] - p[1];
+      beat.flip = dx < 0;
+      beat.view = beat.boss ? clamp(round(3.45 * (dy + 26) / max(40, abs(dx))), -1, 1) : 0;
+      // Shoulder height varies with foreshortening. At close range the
+      // wrist leads the flick, so aim from the wrist instead.
+      const elevation = (beat.boss ? 19 - 1.4 * beat.view : 20) * figureScale;
+      beat.degrees = round(atan2(dy + elevation, abs(dx) - 5 * figureScale) * 36 / PI) * 5;
+      beat.origin = castPose(p, beat, 0, true);
+      // The painted cast hold one wand pose for every target. Take the line
+      // of the spell from where that wand actually ends.
+      const [ox, oy] = beat.origin;
+      beat.degrees = round(atan2(beat.mark[1] - oy, (beat.mark[0] - ox) * (beat.flip ? -1 : 1)) * 36 / PI) * 5;
     }
     for (let s of spit) {
       let f = action(s),
@@ -1629,7 +1738,7 @@ export function createStory(ctx, A, make, math) {
         s,
         hit,
         origin: f.mouth,
-        ground: f.y,
+        ground: f.mouth[1] + f.lift + 1.8,
         targets,
         dx: 0.81 * (f.mouth[0] - f.x),
         dy: 0.81 * (f.mouth[1] - f.y),
@@ -1733,6 +1842,18 @@ export function createStory(ctx, A, make, math) {
     }
   }
 
+  function box(x, y, w, h, col = "#161520") {
+    for (let [i, f] of ["#1a171a", "#fffceb", "#8e887d", col].entries()) {
+      c.fillStyle = f;
+      c.beginPath();
+      c.roundRect(x + i, y + i, w - 2 * i, h - 2 * i, 4 - i * 0.6);
+      c.fill();
+    }
+  }
+
+  function speechFrame(age, sub) {
+    return age < (sub ? 2.36 : 1.56) && sin(age * 23 + sin(age * 5) * 2) > 0.06;
+  }
   function paintSpeech(k, str, sub) {
     box(8, 107, 224, 49, "#171420ed");
     for (let j = 111; j < 153; j += 2)
@@ -1743,9 +1864,6 @@ export function createStory(ctx, A, make, math) {
     if (sub) lettering(sub, 137, "#fff9e5");
   }
 
-  function speechFrame(age, sub) {
-    return age < (sub ? 2.36 : 1.56) && sin(age * 23 + sin(age * 5) * 2) > 0.06;
-  }
   function speech(k, str, sub) {
     if (!A.dialog.has(str))
       A.dialog.set(
@@ -1790,6 +1908,60 @@ export function createStory(ctx, A, make, math) {
   function queue(y, f) {
     actors.push([y, f]);
   }
+  // A luminous centre rises through each tongue of flame. Advance the
+  // tips first and let the broken sparks drift off the last drawing.
+  const tongues = [
+    [
+      ".....r.....",
+      "....ro.....",
+      "....ryr....",
+      "..r..yo....",
+      "...royor.r.",
+      "...oyyyr.o.",
+      ".r.oywyoor.",
+      ".ooyywwyr..",
+      ".oywwwwyyr.",
+      "..yywwyyor.",
+      "...oyyyo...",
+    ], [
+      "...........",
+      "......r....",
+      ".....ro....",
+      ".....oy..r.",
+      ".r..roy.r..",
+      "..o.oyyo...",
+      ".royywyor..",
+      ".ryywwyoy..",
+      "..ywwwwyy..",
+      ".oyywwyyor.",
+      "..royyyo...",
+    ], [
+      ".......r...",
+      "...........",
+      "....r......",
+      "..r.o....r.",
+      "..ooyr..ro.",
+      ".royyor.yr.",
+      ".ryywyroy..",
+      "..ywwyyyo..",
+      ".oywwwyyor.",
+      ".oyywwwyr..",
+      "..royyyo...",
+    ], [
+      "...r.......",
+      "...o.......",
+      "...or..r...",
+      "....y..o...",
+      "....yo.or..",
+      "..royyyr...",
+      ".royywyo.r.",
+      "..yywwyyo..",
+      ".oywwwyyyr.",
+      "..yywwyyo..",
+      "...oyyyo...",
+    ],
+  ];
+  const firelight = { r: "#cf4618", o: "#ff861b", y: "#ffdc46", w: "#ffffd4" };
   function hearth(x, y, t, size = 1) {
     let z = floor(t * 11),
       pulse = 0.73 + 0.14 * sin(9 * t + x) + 0.1 * sin(t * 17 - y),
@@ -1851,6 +2023,16 @@ export function createStory(ctx, A, make, math) {
       g.addColorStop(1, "#ff6d0000");
       rect(0, 0, 48, 48, g);
     });
+    // Venom and frost light for the Basilisk fight.
+    const halo = (core, mid, rim) => layer(48, 48, () => {
+      const g = c.createRadialGradient(24, 24, 1, 24, 24, 24);
+      g.addColorStop(0, core);
+      g.addColorStop(0.48, mid);
+      g.addColorStop(1, rim);
+      rect(0, 0, 48, 48, g);
+    });
+    A.venomLight = halo("#adcc4cb0", "#7a9b253b", "#6e971000");
+    A.frost = halo("#abefffa8", "#478ed54a", "#3d94d800");
     A.reflections = [];
     for (let [a, x0, y0] of [
       [A.passage, -160, -16],
@@ -2057,6 +2239,7 @@ export function createStory(ctx, A, make, math) {
         });
     }
   }
+
   function scatter(p, age, col, qty = 12) {
     if (age < 0 || age > 1) return;
     for (let i = 0; i < qty; i++) {
@@ -2073,6 +2256,18 @@ export function createStory(ctx, A, make, math) {
   }
   const amber = ["#ffab16", "#fffbb9", "#f3731e", "#f8da49"],
     acid = ["#487823", "#8cb43e", "#334621"];
+  const rubble = [
+    "...xxxxx...",
+    "..xhhlmmx..",
+    ".xhlmmmmdx.",
+    ".xlmmmbbdx.",
+    "xllmmbbbdx.",
+    "xmbbbbdddx.",
+    ".xbdddddx..",
+    "..xxddxx...",
+    "....xx.....",
+  ];
+  const stone = { x: "#201d23", d: "#443939", b: "#65574b", m: "#938671", l: "#bcb296", h: "#e4d8aa" };
   function hazards(t) {
     for (let s of rocks) {
       if (t < s || t > s + 3) continue;
@@ -2082,12 +2277,24 @@ export function createStory(ctx, A, make, math) {
         if (age < 0 || age > 2) continue;
         let x = H[0] + (R(i, s * 10) - 0.5) * 131,
           y = H[1] + (R(i + 51, s * 10) - 0.5) * 77;
-        ellipse(x, y, 7 * min(1, age * 2), 3, "#2016195c");
+        // Leave a clean lane for the jaw and the lifted wand on the
+        // close pass. Keep the falling chips to either side of the actors.
+        if (s === 99 && i === 0) x -= 14;
+        if (s === 99 && i === 3) x -= 35;
+        if (s === 99 && i === 4) x += 56;
+        // Floor marks live below the actors. Fragments fall into the
+        // depth of their landing point, never across a nearer face.
         if (age < 1) {
-          let Y = y - 97 + age * age * 97;
-          poly("#383429", x - 6, Y, x - 3, Y - 7, x + 4, Y - 6, x + 6, Y - 1, x + 1, Y + 3);
-          poly("#9c957c", x - 5, Y, x - 3, Y - 6, x + 3, Y - 6, x, Y);
-        } else scatter([x, y], age - 1, ["#3b3028", "#a5987b", "#504738"], 8);
+          ellipse(x, y, 6 * min(1, age * 2), 2.5, "#20161966");
+          const Y = y - 97 + age * age * 97;
+          queue(y, () => {
+            rect(x - 2, Y - 8, 1, 3, "#cab68b9c");
+            dot(x + 3, Y - 10, "#decba3");
+            stamp(round(x) - 5, round(Y) - 6, rubble, stone);
+          });
+        } else {
+          scatter([x, y], age - 1, ["#3b3028", "#a5987b", "#504738"], 8);
+        }
       }
     }
   }
@@ -2138,7 +2345,8 @@ export function createStory(ctx, A, make, math) {
     }
     at(120 - cam[0], 80 - cam[1], () => {
       architecture(t);
-      if (fight) venom(t);
+      if (beat && beat.boss) spill(beat, age, fire);
+      if (fight) venom(t, foe);
       if (fight && t < 113.6) fighters(t, foe, beat, age, fire, mark, q);
       else {
         let wand;
@@ -2162,7 +2370,7 @@ export function createStory(ctx, A, make, math) {
       }
       if (body.length > 2) {
         if (t < 73) scatter([0, -70], (t - 68.9) * 0.68, ["#998466", "#53493a"], 23);
-        drawSnake(body, foe, S(t, 68.55, 69.52) * S(t, 116.5, 113.18));
+        drawSnake(body, foe, fire, S(t, 68.55, 69.52) * S(t, 116.5, 113.18));
       }
 
       if (t > 68 && t < 74) {
@@ -2188,13 +2396,13 @@ export function createStory(ctx, A, make, math) {
           c.save();
           c.globalAlpha = v * (0.6 + 0.31 * cos(t * 18));
           c.globalCompositeOperation = "lighter";
-          rect(a - 3, b, 7, 1, "#cca255");
-          rect(a, b - 3, 1, 7, "#fad77d");
-          rect(a - 1, b - 1, 3, 3, "#ffe8af");
+          rect(a - 3, b, 7, 1, fire ? "#cca255" : "#409ac0");
+          rect(a, b - 3, 1, 7, fire ? "#fad77d" : "#8ddfff");
+          rect(a - 1, b - 1, 3, 3, fire ? "#ffe8af" : "#cdf9ff");
           c.restore();
         }
       }
-      if (beat && age >= 0) spellFx(t, beat, age, fire);
+      if (beat && age >= 0) (beat.boss ? spellFx : caveFx)(t, beat, age, fire);
       if (t > 111.9 && t < 117) {
         for (let i = 0; i < 12; i++) {
           let p = body.find((p) => p[3] > i * 14);
@@ -2248,9 +2456,15 @@ export function createStory(ctx, A, make, math) {
       [154.18, "clear", 0.24],
     ])
       cue(...q);
+    // Pan from the projected source. Use the continuous framing here
+    // so planning the audio never forces a full camera bake at startup.
+    const panAt = (x, t) => clamp((x - camera(t)[0]) / 155, -0.72, 0.72);
+    const mouthPan = (t) => panAt(action(t).mouth[0], t);
     for (let [i, e] of events.entries()) {
-      let p = path(route, e.s)[0] / 170;
-      cue(e.s - 0.61, "charge", 0.135, 1.38, 2, p);
+      let p = panAt(path(route, e.s)[0], e.s);
+      // The bank's charge crests at 595 ms. At 1.38x that puts its
+      // peak just before release, with room for the cast transient.
+      cue(e.s - 0.48, "charge", 0.135, 1.38, 2, p);
       cue(e.s, e.fire ? "cast" : "ice", 0.51, 0.94 + R(i, 22) * 0.16, 5, p);
       cue(
         e.hit,
@@ -2258,20 +2472,19 @@ export function createStory(ctx, A, make, math) {
         e.boss ? 0.54 : 0.68,
         0.86 + R(i, 8) * 0.24,
         5,
-        clamp(e.mark[0] / 170, -0.7, 0.7),
+        panAt(e.mark[0], e.hit),
       );
     }
-    for (let s of spit) {
-      cue(s, "poison", 0.43, 0.94, 4, action(s).mouth[0] / 190);
-      cue(s + 1.25, "splash", 0.32, 1.02, 3, path(route, s + 1.25)[0] / 170);
+    for (const { s, targets } of volleys) {
+      cue(s, "poison", 0.43, 0.94, 4, mouthPan(s));
+      cue(s + 1.25, "splash", 0.32, 1.02, 3, panAt(targets[0][0], s + 1.25));
     }
     for (let s of wounds) cue(s, "hit", 0.46, 1.43, 5);
     for (let s of shifts) cue(s[0] + 0.28, "rustle", 0.27, 0.54, 2);
     for (let s of bites) {
-      let p = path(route, s)[0] / 170;
-      cue(s - 0.83, "hiss", 0.32, 1.09, 3, -p);
-      cue(s - 0.31, "turn", 0.31, 2.05, 3);
-      cue(s + 0.012, "bite", 0.74, 1, 5, p);
+      cue(s - 0.83, "hiss", 0.32, 1.09, 3, mouthPan(s - 0.22));
+      cue(s - 0.31, "turn", 0.31, 2.05, 3, mouthPan(s));
+      cue(s, "bite", 0.74, 1, 5, mouthPan(s));
     }
     for (const [sample, time] of leaps.entries()) {
       const t = time + airHalfTime;
@@ -2338,5 +2551,9 @@ export function createStory(ctx, A, make, math) {
 
   prepare();
   planSound();
-  return { render, cues };
+  // Bake the camera a slice at a time before the story needs it. Returns
+  // true once the whole track is ready.
+  // Only the timing of each line leaves the story, for the music duck.
+  const lines = words.map(([start, end]) => [start, end]);
+  return { render, cues, speech: lines, probe: { camera, coil, action, events, hero: (t) => path(route, t) } };
 }
