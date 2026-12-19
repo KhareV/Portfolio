@@ -76,8 +76,14 @@ test("all directions and poses fit their atlas cells, with spells attached to th
     for (let i = 0; i < 8; i++) check(0, view, "cast", i);
     for (let i = 1; i <= 6; i++) check(0, view, "reach", i);
   }
-  for (const mode of ["hurt", "brace", "jump"]) {
+  for (const mode of ["hurt", "brace", "jump", "cough"]) {
     for (let i = 0; i < (mode === "jump" ? 18 : 8); i++) check(0, 0, mode, i);
+  }
+  for (let i = 0; i <= 8; i++) {
+    check(0, 0, "guard", i);
+    check(1, 1, "command", i);
+    check(1, 1, "panic", i);
+    check(2, 1, "clasp", i);
   }
   for (let i = -1; i <= 48; i++) check(2, 0, "rise", i);
   assert.ok(slots.size > 1);

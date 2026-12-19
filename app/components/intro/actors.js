@@ -12,9 +12,18 @@ const ink = "#05030b",
   fold = "#494552";
 
 // Integer scan lines keep diagonals crisp, including on the moving cloth.
-function brushes(ctx) {
+// Sickly skin, green reflected light in the cloth. Preserve the dark
+// outlines, glasses and wand so the pose remains readable on the paving.
+const venomTint = {
+  "#894636": "#48622d", "#d28a60": "#9cb940", "#ffcb94": "#def37c",
+  "#572e2c": "#283e22", "#d38c65": "#9dae47", "#ae6650": "#6c8b32",
+  "#07050e": "#0f2217", "#1e1e2c": "#24462a", "#393949": "#67854a",
+  "#872025": "#5a5824", "#bc3728": "#96973c", "#9d2926": "#455428",
+  "#393443": "#324332", "#e4aa50": "#b4c255", "#e0d6bd": "#c1d984",
+};
+function brushes(ctx, poisoned) {
   function box(color, [x, y], w = 1, h = 1) {
-    ctx.fillStyle = color;
+    ctx.fillStyle = poisoned ? venomTint[color] ?? color : color;
     ctx.fillRect(round(x), round(y), w, h);
   }
   function stroke(color, width, ...points) {
@@ -77,7 +86,9 @@ const uniforms = [
     light: "#393949",
     trim: "#872025",
     edge: "#bc3728",
-    shirt: "#802022",
+    knit: "#393443",
+    tie: "#9d2926",
+    stripe: "#e4aa50",
   },
   {
     coat: "#222027",
@@ -85,7 +96,9 @@ const uniforms = [
     light: "#56545a",
     trim: "#45434b",
     edge: "#777278",
-    shirt: "#56545a",
+    knit: "#4b4854",
+    tie: "#194338",
+    stripe: "#a0b3a7",
   },
   {
     coat: "#100d19",
@@ -93,7 +106,9 @@ const uniforms = [
     light: "#494552",
     trim: "#752025",
     edge: "#b43824",
-    shirt: "#47404a",
+    knit: "#47404a",
+    tie: "#872025",
+    stripe: "#dba357",
   },
 ];
 
@@ -132,6 +147,7 @@ function sleeve(pen, kind, shoulder, elbow, hand, near, tip) {
     stroke(fold, 3, high, between(shoulder, elbow, 0.8));
     stroke(light, 1, offset(high, 0, -1), offset(high, -1, 1));
     stroke(fold, 2, offset(elbow, -1, 0), across(-1, -4));
+    stroke(light, 1, across(-1, -5), across(0, -6));
   }
   stroke(ink, 3, across(-2, -3), across(2, -3));
   stroke(trim, 2, across(-2, -3), across(2, -3));
@@ -145,8 +161,8 @@ function sleeve(pen, kind, shoulder, elbow, hand, near, tip) {
   box(kind === 1 ? "#f5d6b5" : "#ffcb94", offset(hand, -1, -1), 2);
 }
 
-function robe({ stroke, fill }, kind, view, neck, hip, tail, front, width) {
-  const { coat, fold, light, trim, edge, shirt } = uniforms[kind];
+function robe({ stroke, fill, box }, kind, view, neck, hip, tail, front, width) {
+  const { coat, fold, light, trim, edge, knit, tie, stripe } = uniforms[kind];
   const left = offset(neck, -width, 1),
     right = offset(neck, width, 1);
   const waist = offset(hip, -width + 1, 0),
@@ -166,27 +182,47 @@ function robe({ stroke, fill }, kind, view, neck, hip, tail, front, width) {
     fill(fold, waist, between(tail, hem, 0.55), offset(tail, 1, -1));
     fill(fold, belt, offset(front, -1, -1), between(front, hem, 0.36));
   }
+  // Anchor the pleat at the waist and let its lower edge follow the hem.
+  const pleat = between(tail, hem, 0.64);
+  stroke(coat, 1, between(waist, hip, 0.48), offset(pleat, 0, -1));
   stroke(trim, 2, tail, hem, front);
   stroke(edge, 1, tail, between(tail, hem, 0.75));
   stroke(ink, 5, offset(neck, 0, -2), offset(neck, 0, 1));
-  if (view < 0) return;
+  if (view < 0) {
+    // The folded hood sits under the coloured band at the nape.
+    const point = offset(between(neck, hip, 0.54), view === -1 ? -1 : 0, 0);
+    const nearFold = offset(left, 1, 1), farFold = offset(right, -1, 1);
+    fill(fold, nearFold, farFold, point);
+    stroke(ink, 1, nearFold, point, farFold);
+    stroke(light, 1, offset(nearFold, 1, 0), offset(point, 0, -2));
+    return;
+  }
 
   const shift = [width - 1, 1.5, 0][view];
-  const top = offset(neck, shift, 1),
-    bottom = offset(hip, shift, 0);
+  const top = offset(neck, shift, 1), bottom = offset(hip, shift, 0);
   const half = view === 0 ? 1 : 2;
   stroke(ink, 2 * half + 3, top, bottom);
-  stroke(shirt, 2 * half + 1, top, bottom);
-  stroke(kind === 0 ? "#a32b26" : "#706771", 1, offset(top, -half, 0), offset(bottom, -half, -2));
+  stroke(knit, 2 * half + 1, top, bottom);
+  stroke(fold, 1, offset(top, -half, 0), offset(bottom, -half, -1));
+  stroke(coat, 1, offset(bottom, -half, -1), offset(bottom, half, -1));
+
+  // The shirt, tie and lapels share the same centre line as the sweater.
+  const knot = between(top, bottom, 0.18);
+  const seam = between(top, bottom, 0.62);
   const lapel = offset(left, 0, -2);
-  stroke(ink, 3, lapel, offset(top, -half, 2));
-  stroke(trim, 2, lapel, offset(top, -half, 2));
-  stroke(edge, 1, lapel, between(lapel, top, 0.5));
-  if (view > 0) stroke(trim, 2, offset(right, 0, -2), offset(top, half, 2));
-  if (kind) {
-    stroke("#d5cdc3", 2, offset(top, -2, 0), offset(top, 0, 2), offset(top, 2, 0));
-    stroke(kind === 1 ? "#302832" : trim, 1, offset(top, 0, 2), offset(top, 0, 6));
-  }
+  stroke(ink, 3, lapel, offset(knot, -half, 1));
+  stroke(trim, 2, lapel, offset(knot, -half, 1));
+  stroke(edge, 1, lapel, between(lapel, knot, 0.52));
+  if (view > 0) stroke(trim, 2, offset(right, 0, -2), offset(knot, half, 1));
+  stroke(coat, 1, offset(knot, -half, 2), offset(seam, 0, 1), offset(knot, half, 2));
+  stroke("#b4a699", 2, offset(top, -half, 0), knot, offset(top, half, 0));
+  stroke("#e0d6bd", 1, offset(top, -half, 0), offset(knot, -1, 0));
+  if (view) stroke("#e0d6bd", 1, offset(top, half, 0), offset(knot, 1, 0));
+  stroke(tie, 2, knot, seam);
+  // Snap the stripe to the same two columns as the tie at each angle.
+  const band = between(knot, seam, 0.4).map(Math.floor);
+  box(stripe, offset(band, 1, 0));
+  box(stripe, offset(band, 0, 1));
 }
 
 function collar({ stroke }, kind, neck, chin, view) {
@@ -229,9 +265,14 @@ function figure(pen, kind, view, mode, frame, speaking) {
   const moving = pace > 0 || mode === "walk";
   const jump = mode === "jump",
     cast = mode === "cast",
-    idle = mode === "idle";
+    idle = mode === "idle" || mode === "guard" || mode === "clasp";
+  const order = mode === "command" ? frame / 8 : 0;
+  const panic = mode === "panic" ? frame / 8 : 0;
+  const guard = mode === "guard" ? frame / 8 : 0;
+  const clasp = mode === "clasp" ? frame / 8 : 0;
   const kneel = mode === "reach" ? frame / 6 : 0;
   const brace = mode === "brace" ? frame / 7 : 0;
+  const cough = mode === "cough" ? frame / 7 : 0;
   const recoil = mode === "hurt" ? frame / 7 : 0;
   const thrust = cast ? frame / 7 : 0;
   const [drop, pitch, lead, up, trail, lift] = jump ? leap[frame] : [0, 0];
@@ -243,23 +284,23 @@ function figure(pen, kind, view, mode, frame, speaking) {
     dy = sin(angle);
   const turn = (point, forward, side, height) =>
     offset(point, forward * dx - side * dy, (forward * dy + side * dx) / 1.65 - height);
-  const size = [0, 1, -2][kind];
+  const size = [0, 3, -2][kind];
   const cycle = ((frame - 6) * PI) / 12;
   const bounce = moving ? mix(0.95, 1.55, pace) * sin(2 * cycle + mix(0.85, 0.4, pace)) : 0;
-  const crouch = drop + kneel * 8 + 3 * brace + 2 * recoil + (cast ? 2 : 0);
+  const crouch = drop + kneel * 8 + 3 * brace + 2 * recoil + 4 * cough + (cast ? 2 : 0);
   const hip = [0, -18 - size * 0.5 + bounce + crouch];
   const lean =
-    pitch +
+    pitch + 6 * panic + 2 * guard + 2 * clasp +
     (moving ? mix(kind === 1 ? 0.5 : 1.3, 4.8, pace) : 0) +
     kneel * 4 +
     brace * 2 -
     recoil * 5 +
-    thrust * 3;
+    thrust * 3 + cough * 6;
   const neck = turn(
     hip,
     lean,
     moving ? 0.65 * sin(cycle) : 0,
-    14 + size * 0.5 - abs(lean) * 0.35 + (idle && frame & 1 ? 1 : 0),
+    14 + size * 0.5 - abs(lean) * 0.35 + (mode === "idle" && frame & 1 ? 1 : 0),
   );
   const chin = turn(neck, kind === 1 ? 0.5 : 1, 0, (view < 0 ? -1.1 : -0.2) - kneel * 2);
   const heels = [],
@@ -326,10 +367,22 @@ function figure(pen, kind, view, mode, frame, speaking) {
       hand = turn(shoulder, near ? 0.6 : 1, side * 0.5, -12);
     if (idle && kind === 2 && view >= 0)
       hand = near ? turn(shoulder, 3.7, -2.5, -5) : turn(shoulder, 2, 0, -11);
+    if (mode === "command" || mode === "panic") {
+      // One hand behind his back. The other points, then grasps at the diary.
+      hand = near
+        ? between(offset(neck, -6, 14), offset(neck, 12, 7), panic)
+        : between(offset(neck, 5, 14), offset(neck, 16, 0), order + panic);
+    }
+    if (guard && near) hand = between(hand, offset(neck, 9, 6), guard);
+    if (clasp) hand = between(hand, offset(chin, near ? 2 : 5, 3), clasp);
     if (jump) hand = turn(shoulder, side * 10 * flight, side * 2, -11 + (near ? 14 : 9) * flight);
     if (kneel) hand = turn(shoulder, (near ? 3 : 11) * kneel, side, -12 + kneel * 2);
     if (brace) hand = turn(shoulder, (near ? 6 : 10) * brace, side * 2, -12 + brace * 10);
     if (recoil) hand = turn(shoulder, (near ? -8 : 6) * recoil, side * 2, -12 + recoil * 9);
+    if (cough) {
+      const cover = Math.min(1, cough * 2.4);
+      hand = near ? between(hand, offset(chin, 3, 0), cover) : offset(hand, -4 * cough, 3 * cough);
+    }
     if (cast)
       hand = near
         ? offset(shoulder, 6 + 7 * thrust, -1 + (1 + view * 2) * thrust)
@@ -337,11 +390,15 @@ function figure(pen, kind, view, mode, frame, speaking) {
     let elbow = turn(between(shoulder, hand, 0.5), -1 - 3.5 * pace, side * 0.5, -1 - pace);
     if (idle && !near && view >= 0 && view < 2) elbow = offset(neck, 5, 8);
     if (idle && kind === 2 && near && view >= 0) elbow = turn(shoulder, 0.5, 0.5, -8);
+    if (order && !near) elbow = between(elbow, offset(neck, 10, 2), order);
+    if (near && cough) elbow = turn(shoulder, 4, 2, -8);
     if (cast && near) elbow = offset(between(shoulder, hand, 0.5), -1, 4 - 4 * thrust);
     if (near && !kind) {
       tip = cast
         ? offset(hand, 3 + 8 * thrust, -10 + (9 + view * 2) * thrust)
         : offset(hand, idle && view >= 0 ? 9 : view === -2 ? 6 : 4 + arm * 0.55, 8 - arm * 0.77);
+      if (guard) tip = offset(hand, 9, 8 - 16 * guard);
+      if (cough) tip = offset(hand, 9, -5);
       if (jump || brace || recoil) tip = offset(hand, 7, -7);
       tip = tip.map(round);
     }
@@ -377,7 +434,23 @@ function figure(pen, kind, view, mode, frame, speaking) {
   // In profile the near knee passes through the slit.
   const covered = view < 0;
   if (covered) legs[1]();
+  if (kind === 1) {
+    const corner = offset(tail, -4 - order * 5, 2 - 6 * order);
+    const collar = offset(neck, -5, -2);
+    const edge = between(collar, corner, 0.65);
+    pen.fill(ink, collar, edge, corner, offset(tail, 6, 2), neck);
+    pen.fill("#223139", offset(collar, 1, 1), offset(corner, 2, -2), tail);
+    pen.stroke("#49605f", 1, collar, edge, corner);
+  }
   robe(pen, kind, facing, neck, hip, tail, front, width);
+  if (kind === 1 && facing === 1) {
+    pen.box("#153938", offset(neck, -2, 5), 3, 4);
+    pen.box("#b0d1c0", offset(neck, -2, 5), 3);
+    pen.box("#91b8a5", offset(neck, -1, 6), 1, 3);
+    pen.box("#e8f6dc", offset(neck, 0, 5));
+    if (order > 0.8 || panic > 0.8)
+      pen.box("#f5d6b5", offset(neck, 16, -1), 4);
+  }
   for (const heel of heels) heel.draw();
   if (open) legs[0]();
   if (!covered) legs[1]();
@@ -404,8 +477,15 @@ function figure(pen, kind, view, mode, frame, speaking) {
     const end = offset(chin, -4 + sway, 5);
     pen.stroke("#721e14", 3, lock, end);
     pen.stroke("#ce4317", 1, lock, offset(end, 0, -1));
+    pen.box("#ffab46", offset(lock, -1, 1), 3);
+    for (let i = 0; i < 4; i++) {
+      const plait = offset(end, i % 2, 2 * i);
+      pen.box("#7c2516", plait, 2, 3);
+      pen.box("#dd5621", plait, 1, 2);
+    }
+    pen.box("#eab54a", offset(end, 0, 7), 3);
   }
-  head(pen, kind, facing, chin, idle && frame > 1, 0, speaking);
+  head(pen, kind, facing, chin, (mode === "idle" && frame > 1) || cough > 0.55, cough * 0.28, speaking || cough > 0.45);
   if (kind !== 2) hands[1]();
   return tip;
 }
@@ -467,8 +547,8 @@ export function characterFrames(make) {
     originY = 55;
   const cache = new Map();
   let image;
-  return (kind, view, mode, frame, speaking = false) => {
-    const key = [kind, view, mode, frame, speaking].join("/");
+  return (kind, view, mode, frame, speaking = false, poisoned = false) => {
+    const key = [kind, view, mode, frame, speaking, poisoned].join("/");
     if (!cache.has(key)) {
       const slot = cache.size % 64;
       const x = (slot % 8) * width,
@@ -477,7 +557,7 @@ export function characterFrames(make) {
       const ctx = image.getContext("2d");
       ctx.save();
       ctx.translate(x + originX, y + originY);
-      const pen = brushes(ctx);
+      const pen = brushes(ctx, poisoned);
       const tip =
         mode === "rise" ? rise(pen, frame) : figure(pen, kind, view, mode, frame, speaking);
       ctx.restore();
