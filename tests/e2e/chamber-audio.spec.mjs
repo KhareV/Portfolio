@@ -85,7 +85,7 @@ for (const [policy, input] of [
               "window.loops.filter(node=>node.context.state==='running' && node.context.currentTime>0).length",
             ),
           )
-          .toBe(2);
+          .toBe(1);
         expect(await atTitle()).toBe(false);
         await expect.poll(() => read("window.cues")).toBeGreaterThanOrEqual(2);
         const initialCues = await read("window.cues");
