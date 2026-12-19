@@ -110,6 +110,21 @@ html[data-intro="play"] .chamber {
   & #game {
     image-rendering: pixelated;
   }
+  /* The dialogue portrait at three times its density, over its 32px slot
+     at (14, 115) on the 240x160 screen. */
+  & #chamber-face {
+    position: absolute;
+    left: calc(100% * 14 / 240);
+    top: calc(100% * 115 / 160);
+    width: calc(100% * 32 / 240);
+    height: calc(100% * 32 / 160);
+    pointer-events: none;
+    /* At fractional scales keep both eyes the same width on screen. */
+    image-rendering: auto;
+  }
+  & #chamber-face[hidden] {
+    display: none;
+  }
   & .chamber-scroll {
     position: absolute;
     bottom: 5%;
