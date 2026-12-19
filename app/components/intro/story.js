@@ -1,3 +1,5 @@
+import { lipPose, blinkTimes, voiced } from "./portraits.js";
+import { createFaces } from "./sharpFaces.js";
 import { pathSnakes, drawPatrol, release, impact } from "./pathSnakes.js";
 import { rockfall, rockImpacts, rockShake } from "./rockfall.js";
 import { castFrame } from "./casting.js";
@@ -6,7 +8,7 @@ import { airHalfTime, characterFrames, figureScale, jumpHeight, leapHalfTime, st
 
 // Procedural pixel art, motion tracks and audio cues from Chamber Encore.
 // All scene state is scoped to one playback and released with the intro.
-export function createStory(ctx, A, make, math) {
+export function createStory(ctx, A, make, math, face = make(96, 96)) {
   const { PI, cos, sin, abs, hypot, round, floor, min, max, atan2 } = Math;
   const { mix, clamp, S, R, u, smooth } = math;
   const cues = [];
@@ -68,12 +70,15 @@ export function createStory(ctx, A, make, math) {
     makeEffects();
     makeHud();
   }
+  const portrait = createFaces({ S, R });
+  const faceContext = face.getContext("2d");
+  let faceKey;
   const drawHead = basiliskHead(make);
   // Measurements and playback share immutable poses, including the wand tip.
   const frameFor = characterFrames(make);
   function drawActor([x, y], kind, view, flip, mode, frame, alpha, measure) {
-    const speaking = view >= 0 && words.some(([start, end, speaker, , sub]) =>
-      speaker === kind && T >= start && T < end && speechFrame(T - start, sub));
+    const speaking = view >= 0 && words.some(([start, end, speaker, , , delivery]) =>
+      speaker === kind && T >= start && T < end && voiced(lipPose(delivery, T - start)));
     const { source, tip } = frameFor(kind, view, mode, frame, speaking);
     if (!measure)
       at(x, y, () => {
@@ -123,7 +128,7 @@ export function createStory(ctx, A, make, math) {
     else if (mode === "reach") frame = clamp(round(bend * 8), 1, 6);
     else {
       const line = words.find(([a, b, speaker]) => speaker === kind && T >= a && T < b);
-      const blink = line ? dialogueBlink(T - line[0]) : abs(((T + kind) % 3.83) - 1.6) < 0.055;
+      const blink = line ? abs(T - line[0] - blinkTimes[line[5]]) < 0.05 : abs(((T + kind) % 3.83) - 1.6) < 0.055;
       frame = Number(sin(3.2 * T + kind) > 0.35) + 2 * Number(blink);
     }
     return drawActor([x, y], kind, view, flip, mode, frame, alpha, measure);
@@ -905,15 +910,15 @@ export function createStory(ctx, A, make, math) {
       [130, -12, 95],
     ];
   const words = [
-    [37.6, 40.45, 0, "Open...", "Come on, open!"],
-    [46.8, 49.7, 0, "Ginny, it’s Harry.", "Squeeze my hand."],
-    [50.45, 54.3, 1, "She wrote to me, Harry.", "I wrote back."],
-    [55, 58.4, 0, "She’s barely breathing!", "What did you do to her?"],
-    [59, 62.3, 1, "I lent her an ear.", "She lent me her life."],
-    [62.6, 65.8, 1, "Basilisk...", "Leave the girl. Take him."],
-    [114.7, 117.2, 1, "No! Not the diary!", "Potter, stop!"],
-    [120.7, 123.3, 2, "I threw it away, Harry.", "I swear I did."],
-    [123.6, 126.65, 0, "I know. I found it.", "Come on. I’ve got you."],
+    [37.6, 40.45, 0, "Open...", "Come on, open!", "gate"],
+    [46.8, 49.7, 0, "Ginny, it’s Harry.", "Squeeze my hand.", "rescue"],
+    [50.45, 54.3, 1, "She wrote to me, Harry.", "I wrote back.", "introduction"],
+    [55, 58.4, 0, "She’s barely breathing!", "What did you do to her?", "challenge"],
+    [59, 62.3, 1, "I lent her an ear.", "She lent me her life.", "bargain"],
+    [62.6, 65.8, 1, "Basilisk...", "Leave the girl. Take him.", "command"],
+    [114.7, 117.2, 1, "No! Not the diary!", "Potter, stop!", "panic"],
+    [120.7, 123.3, 2, "I threw it away, Harry.", "I swear I did.", "confession"],
+    [123.6, 126.65, 0, "I know. I found it.", "Come on. I’ve got you.", "comfort"],
   ];
   // Hermite splines round moving corners without adding a pause at every marker.
   const tracks = new Map();
@@ -1901,158 +1906,38 @@ export function createStory(ctx, A, make, math) {
     }
   }
 
-  function dialogueBlink(age) {
-    return abs(age - 1.37) < 0.062;
-  }
-  function speechFrame(age, sub) {
-    return age < (sub ? 2.36 : 1.56) && sin(age * 23 + sin(age * 5) * 2) > 0.06;
-  }
   function paintSpeech(k, str, sub) {
     box(8, 107, 224, 49, "#0b0a13cf");
     for (let j = 110; j < 153; j++)
       for (let i = 12 + (j % 2); i < 228; i += 2) dot(i, j, "#958ca538");
-    rect(13, 114, 34, 34, "#b4a48c");
+    // The GBA dialogue frame: a two-pixel checker that runs from pale
+    // stone at the top left to old gold at the bottom right.
+    for (let y = 113; y < 149; y++)
+      for (let x = 12; x < 48; x++) {
+        if (x > 13 && x < 46 && y > 114 && y < 147) continue;
+        const k = (x - 12 + y - 113) / 70;
+        const light = k < 0.5 ? "#e3ddd2" : k < 0.72 ? "#cdbd8e" : "#b8973f";
+        dot(x, y, (x + y) % 2 ? "#0d0907" : light);
+      }
     lettering(["Harry", "Tom Riddle", "Ginny"][k], 113, "#ffd582");
     lettering(str, 125, "#fffaf0");
     if (sub) lettering(sub, 136, "#fffaf0");
   }
 
-  // Portrait coordinates are local to the supplied 32px faces. Keep the
-  // lids independent of the lips, including when a blink falls mid-word.
-  const expressions = {
-    tense: ["tllllllt", "ltmmmmfl", "lfsssslL"],
-    soft:  ["tllllllt", "lmtlltml", "lfmmmmlL"],
-    worried: ["tllllllt", "llsmmstl", "lfmssmlL"],
-    speak: ["tllllllt", "ltmddmtl", "lfmppmlL"],
-    round: ["tllllllt", "llmddmll", "lftmmtlL"],
-    gasp: ["tltmmtlt", "llmddmll", "lfmppmll", ".lfmml.."],
-  };
-  const portraitInk = {
-    d: "#3c1523", m: "#783332", p: "#df7763", s: "#e99871", t: "#ffbc85",
-    f: "#ffcf99", l: "#ffd69e", L: "#ffddaf", b: "#49272a",
-  };
-  // Riddle holds his chin high until the fang hits the diary. His pupils
-  // drop to the page first, then the ink starts eating into his outline.
-  const memoryInk = {
-    x: "#100e1b", h: "#211b28", l: "#3d3038", a: "#645058",
-    s: "#995e50", t: "#d09270", f: "#f5ca9f", L: "#ffe5bd",
-    w: "#fffbe1", i: "#50353a", m: "#763533", p: "#d97a66",
-    g: "#164344", G: "#418475", v: "#adcdbe", d: "#303144",
-  };
-  function riddlePortrait(blink, phrase) {
-    const panic = T > 114;
-    const command = T >= 62.6 && !panic;
-    rect(0, 0, 32, 32, "#203437");
-    for (let i = 0; i < 60; i++)
-      rect(R(i, 1) * 32, 2 + 3 * (i % 10), 1 + R(i, 2) * 5, 1, "#345251");
-    stamp(0, 0, [
-      ".............xxxxxxxxx",
-      "..........xxxhhllllhhhxxx",
-      ".......xxxhhllaallllhhhhxx",
-      "......xhhlllllhhhhhhlllhhhx",
-      "....xxhlllhhhxxxxhhhhhallhhx",
-      "...xhlllhhxxxhhhhhhxxhlllhhx",
-      "...xhlhhxxhhlllhhhxxxhhllhhx",
-      "..xhlhhxhlllhhhxxstttxxhhxxx",
-      "..xlhhhllhhhxxstfffLLLtxxxhx",
-      "..xlhhlhhhxxstfffLLLLLLftxhx",
-      "..xhhhhhxxsttfffffLLLLLLfxhx",
-      "..xhhhhhxsttffffffLLLLLLftxx",
-      "..xxhhxxsttffffffLLLLLLLftx",
-      "...xhhxxsttfffffffLLLLLLftx",
-      "...xhhxssttffffffftfLLLfftx",
-      "...xhxstsstffffffftfLLLfftx",
-      "....xstftstttffffftfLLLfftx",
-      "....xstststtttfffftfLLLfft",
-      ".....xstssttfffffftffLLLft",
-      "......xsftstffLLLfttffLLft",
-      ".......xsssttfffLfssttffft",
-      ".......xxsssttffffttfffft",
-      "......xxxssssttffffffffft",
-      "......xxttssssttfffffffft",
-      ".....xxxtttssssttfffffft",
-      "....xhdxsttttsssttffffftx",
-      "...xhdhxxstttttssstffftxx",
-      "..xxdhlhxvstttttssstttxvhx",
-      ".xxdhhlhxvwvsttttsxvvwvdhxx",
-      "xxdhhhhlxvwwwvssxGGxvwdhhhdxx",
-      "xdhhhhhhlxvwwwwxgGGgxvhhhhdhhxxx",
-      "hhhhhhhhhxxvwwxvgGGgxhhhhhhhhhhh",
-    ], memoryInk);
-    stamp(10, 12, panic
-      ? [".....hxx....xx..", "..hxxxtt....txxh", ".htttt.......ttx"]
-      : command
-        ? ["xx.............x", ".hxxxx.......xxx", "...tthxx...xxxtt"]
-        : ["..xxxx........xx", ".htthxxx....xxxt", ".....ttt....tt.."], memoryInk);
-    stamp(11, 15, blink
-      ? ["...............", ".hxxxxxx...xxxx", "..ttttt....tttt"]
-      : panic
-        ? [".xxxxxxx...xxxx", "xwwwwwww..twwww", ".wwixxww...wixw", "..tiiit....tiit"]
-        : [".xxxxxxx...xxxx", "..wwwxxw...wwix", "..twwixw...wwix"], memoryInk);
-    stamp(15, 22, panic
-      ? ["...smmms", "..mxxxxxm", "..mxpppxm", "...smmms"]
-      : phrase
-        ? [".smmmmm", "..mxxm.", "...pp.."]
-        : command ? ["..mmmmm", "...ttt."] : ["m......m", ".mmmmmm.", "...ttt.."], memoryInk);
-    if (panic) {
-      for (let i = 0; i < 70 * S(T, 115, 117.2); i++) {
-        const x = R(i, 6) * 30;
-        rect(x, 32 - R(i, 8) * (x < 11 ? 32 : 10), 1 + (i % 3), 1, "#203437");
-      }
-    }
-  }
-  function portrait(k, age, blink, phrase) {
-    if (k === 1) return riddlePortrait(blink, phrase);
-    const gentle = k === 0 && T > 120;
-    let mouth = "tense";
-    if (gentle) mouth = "soft";
-    if (k === 2) mouth = "worried";
-    if (phrase) {
-      if (k === 0 && age < 0.46) mouth = "gasp";
-      else mouth = sin(age * 12) > 0.4 ? "round" : "speak";
-    }
-    c.drawImage(A.friends, blink ? 32 : 0, ((k + 2) % 3) * 32, 32, 32, 0, 0, 32, 32);
-    stamp(k === 2 ? 7 : 17, 22, expressions[mouth], portraitInk);
-    if (k === 2) {
-      // Copper brows rise toward the bridge of the nose.
-      stamp(4, 12, ["...bb....bb...", ".bbst....tsbb.", "..st......ts.."], portraitInk);
-      for (const [x, y] of [[5, 20], [7, 21], [9, 20], [15, 20], [17, 21], [19, 20]])
-        dot(x, y, "#bb6240");
-      stamp(3, 26, ["..tt..tt", ".tffttfft", "tffftffft", "tfstftstf", "stftftfts", ".stststs"], portraitInk);
-      if (!blink) {
-        dot(18, 19, "#fffbe5");
-        dot(18, 20 + Math.floor(age * 2), "#91cbd2");
-      }
-    } else {
-      // A lifted inner brow when Harry calls out, relaxed after the rescue.
-      if (T >= 55 && T < 59) stamp(11, 11, ["bb.............b", "..bbb........bb.", ".....bbb...bb..."], portraitInk);
-      else if (!gentle) stamp(14, 11, ["...bb......", ".bbsf....b.", "btff.....sb"], portraitInk);
-      stamp(19, 9, ["..m", ".m.", ".mm", "..m"], portraitInk);
-      dot(13, 14, "#b9cdd4");
-      dot(23, 15, "#b9cdd4");
-    }
-    if (blink) return;
-    const iris = ["#267862", "#483345", "#8e4425"][k];
-    const glint = ["#79b796", "#82645b", "#cc8149"][k];
-    for (const x of k === 2 ? [6, 15] : [16, 25]) {
-      const y = k === 2 ? 18 : 19;
-      rect(x - 1, y - 1, 3, 1, "#211725");
-      rect(x - 1, y, 2, 1, iris);
-      dot(x - 1, y - 1, iris);
-      dot(x - 1, y - 2, "#fffbe5");
-      dot(x, y, glint);
-    }
-  }
-
-  function speech(k, str, sub) {
+  function speech([start, , k, str, sub, delivery]) {
     if (!A.dialog.has(str))
       A.dialog.set(
         str,
         layer(240, 160, () => paintSpeech(k, str, sub)),
       );
     sprite(A.dialog.get(str), 0, 0);
-    const age = T - words.find((a) => a[3] === str)[0];
-    at(14, 115, () => portrait(k, age, dialogueBlink(age), speechFrame(age, sub)));
+    // Share one frame between the overlay and the 32px in-game copy.
+    const frame = portrait(k, delivery, T - start);
+    if (faceKey !== frame.key) {
+      faceContext.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels.buffer), 96, 96), 0, 0);
+      faceKey = frame.key;
+    }
+    sprite(face, 14, 115, 32, 32);
     if (floor(T * 3) % 2) poly("#fbe9bc", 219, 147, 225, 147, 222, 150);
   }
   function prop(id, x, y, flip = 0, alpha = 1) {
@@ -2725,14 +2610,15 @@ export function createStory(ctx, A, make, math) {
       rect(0, 0, 240, 160, "#020909");
       c.globalAlpha = 1;
     }
-    let saying = words.find(([a, b]) => t >= a && t < b);
-    if (saying) speech(...saying.slice(2));
+    const saying = words.find(([a, b]) => t >= a && t < b);
+    if (saying) speech(saying);
     // Keep the score strip out of the pauses between dialogue portraits.
     else if (t < 46.8 || (t > 71.7 && t < 114.7)) {
       c.globalAlpha = (1 - shade) * S(t, 46.8, 46.25) + S(t, 71.7, 72.15) * S(t, 114.7, 114.2);
       hud(t >= 72.1 && t < 113.6 ? 1 - power : -1, state.stamina, q, fire);
       c.globalAlpha = 1;
     }
+    return Boolean(saying);
   }
   function planSound() {
     const cue = (t, name, v = 0.45, rate = 1, priority = 2, pan = 0) =>

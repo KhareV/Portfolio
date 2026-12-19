@@ -7,7 +7,8 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
   const nodes = new Map(Array.from(root.querySelectorAll("[id]"), (node) => [node.id, node]));
   const $ = (id) => nodes.get(id);
   const game = $("game"),
-    ctx = game.getContext("2d", { alpha: false });
+    ctx = game.getContext("2d", { alpha: false }),
+    face = $("chamber-face");
   const { PI, cos, sin, abs, round, min, max } = Math;
   const clamp = (x, a = 0, b = 1) => max(a, min(b, x)),
     u = (x, a, b) => clamp((x - a) / (b - a)),
@@ -831,7 +832,8 @@ void main(){
           ? `Press X or click to cast. ${waiting} ${waiting === 1 ? "snake" : "snakes"} left before the gate.`
           : "Harry Potter and the Basilisk");
       }
-      if (gt > 20) render(gt);
+      const speaking = gt > 20 && render(gt);
+      if (face.hidden === speaking) face.hidden = !speaking;
       if (prev < 20.72 || gt < 20.72) {
         title.hidden = gt >= 20.72;
         css(title, "opacity", String(1 - S(gt, 20, 20.72)));
@@ -1063,7 +1065,6 @@ void main(){
     "night.jpg",
     "title.webp",
     "pressStart.png",
-    "friends.webp",
     "2.webp",
     "6.webp",
     "7.webp",
@@ -1076,7 +1077,7 @@ void main(){
     title.getContext("2d").drawImage(art.title, 0, 0);
     $("prompt").getContext("2d").drawImage(art.pressStart, 0, 0);
     Object.assign(A, art);
-    return createStory(ctx, A, make, { clamp, S, u, mix, R, smooth });
+    return createStory(ctx, A, make, { clamp, S, u, mix, R, smooth }, face);
   });
   const device = hardware();
   const [{ render, passage, cues }] = await Promise.all([story, device]);
