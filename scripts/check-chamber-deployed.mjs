@@ -13,7 +13,7 @@ async function mod(rev, name) {
 }
 const art = {};
 for (const k of ["friends", "jaw", "2", "6", "7", "8", "sanctum", "passage"])
-  art[k] = "data:image/webp;base64," + (await readFile("public/chamber/" + k + ".webp")).toString("base64");
+  art[k] = "data:image/webp;base64," + execFileSync("git", ["show", "b30df07:public/chamber/" + k + ".webp"]).toString("base64");
 const player = await readFile("app/components/intro/player.js", "utf8");
 const helpers = player.match(/  const \{ PI,[\s\S]*?(?=\n  const rig = )/)[0];
 const srcs = [await mod("b30df07", "story"), await mod(null, "story")];
