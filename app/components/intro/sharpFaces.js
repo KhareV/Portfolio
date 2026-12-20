@@ -1,26 +1,6 @@
-import { cast, eyePose, gazePose, lipPose } from "./portraits.js";
-
-// Each frame holds both eyes in a single drawing. First five rows are
-// the near eye, the last four the far eye. Rims are part of Harry's base.
-const harryEyes = {
-  forward: ["ghhihhhgf", "gfedcccdf", "glpqbbofg", "giqqbbohi", "hiiippphh", "fdcccl", "fpqbbg", "iqbboh", "hiippg"],
-  glance:  ["ghhihhhgf", "gfdcccddf", "glpbboopg", "giqbboqhi", "hiipppihh", "fdcccl", "fpbbog", "ibboph", "hippig"],
-  down:    ["ghhhhhggf", "ggfefeegf", "glddcccdf", "hhpqbbofg", "hiipbbohi", "gfeelf", "fdcccl", "ipqbbg", "hipboh"],
-  wide:    ["ghfdccdfg", "gldpooodf", "flqqbboop", "giqqbboqi", "hiipppphh", "fdcccl", "lpqbbg", "qqbboh", "hipppg"],
-  narrow:  ["ghggggggf", "ggfeeeeff", "glddcccdf", "gipqbbohi", "hiiippphh", "gfeedl", "fdcccl", "ipbbog", "hiipph"],
-  half:    ["ghhhhhggf", "ggggggggf", "gghhhggff", "hldccccdg", "hiipoolhi", "gfeelf", "gggggf", "gdcccl", "hipolg"],
-  closed:  ["ghhhhhggf", "ggggggggf", "gghhhhggf", "hglgggglh", "hiiddcdih", "gfeelf", "gggggf", "ilghhl", "hlddlg"],
-};
-
-const tomEyes = {
-  forward: ["sroolhhim", "srolhccci", "rrohqqbch", "roluubcih", "rrrooolmr", "mhhiim", "hiqbcm", "luqbcj", "looomk"],
-  glance:  ["sroolhhim", "srolhccci", "rrohcbcih", "rolubcqqh", "rrrooolmr", "mhhiim", "hibcim", "lqbcqm", "looomk"],
-  down:    ["sroolhhim", "sroooohim", "rrolhccch", "rolquqbch", "rrooobicr", "mhhiim", "miihim", "lhcccm", "loqbck"],
-  wide:    ["srooollim", "srohcccci", "rroqubbch", "roluubcih", "rrrooolmr", "mhhiim", "hqubcm", "luqbcj", "looomk"],
-  narrow:  ["srooohhim", "sroohhhhi", "rrohcccch", "rolqubcih", "rrrolllmr", "mhhiim", "hihccm", "luqbcm", "looomk"],
-  half:    ["sroohhhim", "sroooohim", "rrooroolm", "rolhcccch", "rrrooolmr", "mhhiim", "miollm", "lhcccm", "looomk"],
-  closed:  ["sroohhhim", "sroooohim", "rroorrrrm", "roohhhhhh", "rrrooooor", "mhhiim", "miollm", "mooool", "lhhhmk"],
-};
+import { drawHarry, harryBrow } from "./harry.js";
+import { drawRiddle, browPose as riddleBrow } from "./riddle.js";
+import { cast, eyePose, lipPose } from "./portraits.js";
 
 const ginnyEyes = {
   forward: ["sssssoooos", "ssokgcccgs", "ooigvxaaco", "oovyywcdos", "susoossouu", "oigddo", "igvack", "oyycds", "ossooo"],
@@ -30,44 +10,12 @@ const ginnyEyes = {
   closed:  ["sssssoooos", "ssssooooos", "ooosssssoo", "ooigsssgos", "suoogdgouu", "oooook", "osssso", "oossok", "ogddgk"],
 };
 
-const harryMouth = {
-  still:   ["jjiihhhhh", "igcbbbcgh", "iihhhhiih", "iihggghhh"],
-  thin:    ["jjiihhhhh", "hgcccbcdg", "iihhggihh", "iihggghhh"],
-  open:    ["jjiihhhhh", "igdcbbcdg", "ihgcddcgh", "iihgghhhh"],
-  round:   ["jjiihhhhh", "iihecdghh", "iihcbcghh", "iihhghhhh"],
-  smile:   ["jhiihhhgh", "ifdcccdfh", "iijiiihih", "iihggghhh"],
-  pressed: ["jjiihhhhh", "igcccccgh", "iihhhhiih", "iihggghhh"],
-};
-
-const tomMouth = {
-  still:   ["sssssssr", "ohxssssr", "tsohwwhs", "tssxxyss", "tsssrrrs"],
-  smirk:   ["ossssssr", "whosssxr", "tsohwwhs", "tssxxyss", "tsssrrrs"],
-  pressed: ["sssssssr", "sssyyyss", "tshwwwho", "tssxyyss", "tsssrrrs"],
-  thin:    ["sssssssr", "ssxoooss", "tohwewho", "tssxxyss", "tsssrrrs"],
-  open:    ["sssssssr", "sohwwwhs", "towbbbes", "tsxhhoxs", "tsssrrrs"],
-  round:   ["sssssssr", "ssxhhoxs", "tsowbexs", "tssxhyss", "tsssrrrs"],
-  shout:   ["sssssssr", "sohwwwhs", "theuuueh", "tseabbes", "tsohhoss"],
-};
-
 const ginnyMouth = {
   still: ["uuuuusss", "uozddgos", "ussssoss", "ussoosss"],
   thin:  ["uuuuusss", "uoigddgs", "ussoooss", "ussoosss"],
   open:  ["uuuuusss", "uoigddgs", "usgcccgs", "ussoosss"],
   round: ["uuuuusss", "uuskdgos", "uusdcgos", "ussoosss"],
 };
-
-// Origins on the 96px canvas. The near eye has five rows, the far eye four.
-const features = [
-  {
-    near: [38, 46], far: [68, 48], lips: [48, 68], eyes: harryEyes, mouths: harryMouth,
-    glints: [[47, 51], [74, 51]], light: "p",
-  },
-  {
-    near: [42, 42], far: [66, 43], lips: [51, 65], eyes: tomEyes, mouths: tomMouth,
-    glints: [[53, 46], [72, 46]], light: "q",
-  },
-  { near: [38, 40], far: [62, 42], lips: [50, 64], eyes: ginnyEyes, mouths: ginnyMouth },
-];
 
 const size = 96;
 function rgba(hex) {
@@ -78,6 +26,8 @@ function rgba(hex) {
 function stamp(pixels, palette, [x, y], rows, scale = 2) {
   for (let j = 0; j < rows.length; j++) {
     for (let i = 0; i < rows[j].length; i++) {
+      // A space leaves the underlying layer visible. A dot paints the background.
+      if (rows[j][i] === " ") continue;
       const color = palette[rows[j][i]];
       let start = (y + j * scale) * size + x + i * scale;
       for (let k = 0; k < scale; k++, start += size) pixels.fill(color, start, start + scale);
@@ -85,22 +35,11 @@ function stamp(pixels, palette, [x, y], rows, scale = 2) {
   }
 }
 
-function baseLayer({ background, palette, base }, kind) {
+function baseLayer({ background, palette, base }) {
   const colors = { ".": rgba(background) };
   for (const [key, value] of Object.entries(palette)) colors[key] = rgba(value);
   const pixels = new Uint32Array(size * size);
   stamp(pixels, colors, [0, 0], base, size / base.length);
-  // Use the finer grid for the two diagonals of Harry's scar.
-  if (kind === 0) {
-    stamp(pixels, colors, [54, 34], [
-      "iiiiim", "iiiimm", "iiimmj", "iimmjj", "jmmmmm",
-      "mmmmmi", "jjimmj", "jjmmjj", "hmmiii", "hmiiii",
-    ], 1);
-  }
-  if (kind === 1) {
-    stamp(pixels, colors, [44, 38], ["vsroooss", "roihchio"]);
-    stamp(pixels, colors, [56, 60], ["shostlo", "rxoholo", "tssorss"]);
-  }
   return { colors, pixels };
 }
 
@@ -108,36 +47,26 @@ export function createFaces({ S, R }) {
   const layers = cast.map(baseLayer);
   let last;
   return (kind, delivery, age) => {
-    const face = features[kind];
-    const gaze = gazePose(delivery, age);
-    const lids = eyePose(delivery, age, gaze);
+    const lids = eyePose(delivery, age);
+    const brow = kind === 0 ? harryBrow(delivery, age) : kind === 1 ? riddleBrow(delivery, age) : null;
     const mouth = lipPose(delivery, age);
     const tear = delivery === "confession" && age >= 1.02 ? 1 + Math.round(10 * S(age, 1.15, 2.32)) : 0;
     const fade = delivery === "panic" ? Math.round(70 * S(age, 0.3, 2.5)) : 0;
-    const key = [kind, gaze, lids, mouth, tear, fade].join("|");
+    const key = [kind, lids, brow, mouth, tear, fade].join("|");
     if (last?.key === key) return last;
 
     const { colors, pixels: base } = layers[kind];
     const pixels = base.slice();
-    const eyes = face.eyes[lids];
-    stamp(pixels, colors, face.near, eyes.slice(0, 5));
-    stamp(pixels, colors, face.far, eyes.slice(5));
-    stamp(pixels, colors, face.lips, face.mouths[mouth]);
-
-    // A single pixel of reflected light follows each iris under the upper lid.
-    if (face.glints && (lids === "forward" || lids === "wide" || lids === "glance")) {
-      const shift = lids === "glance" ? 2 : 0;
-      for (const [x, y] of face.glints) pixels[y * size + x - shift] = colors[face.light];
-    }
-    if (kind === 1) {
-      // Lift the brows in alarm and angle them inwards on a threat.
-      if (gaze === "wide") {
-        stamp(pixels, colors, [44, 36], ["vvvmmhhs", "ssohicih", "srroolhm"]);
-        stamp(pixels, colors, [66, 37], ["trrolm", "tmhcil", "rololm"]);
-      } else if (gaze === "narrow") {
-        stamp(pixels, colors, [44, 38], ["ssroossr", "sohhwior", "sroohwwi"]);
-        stamp(pixels, colors, [66, 39], ["trrool", "roohhi", "miihim"]);
-      }
+    const paint = (x, y, rows, scale = 1) => stamp(pixels, colors, [x, y], rows, scale);
+    if (kind === 0) {
+      drawHarry(paint, brow, lids, mouth);
+    } else if (kind === 1) {
+      drawRiddle(paint, brow, lids, mouth);
+    } else {
+      const eyes = ginnyEyes[lids];
+      paint(38, 40, eyes.slice(0, 5), 2);
+      paint(62, 42, eyes.slice(5), 2);
+      paint(50, 64, ginnyMouth[mouth], 2);
     }
     if (tear) {
       // Start at the lower lid and follow the curve of the cheek.
