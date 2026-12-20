@@ -1,76 +1,91 @@
+import { ron } from "./ron.js";
+
 // Mouth keys are relative to each text box. Hold the last pose through
 // punctuation and use the same keys on the small figure in the room.
 const deliveries = {
   gate: [
-    // Open... Come on, open!
-    [0.05, "round"], [0.24, "pressed"], [0.36, "open"], [0.49, "thin"], [0.62, "still"],
-    [1.04, "open"], [1.2, "pressed"], [1.32, "open"], [1.5, "thin"], [1.61, "breath"],
-    [1.73, "round"], [1.94, "pressed"], [2.03, "shout"], [2.22, "open"], [2.31, "thin"],
-    [2.42, "pressed"], [2.68, "breath"],
+    // Parseltongue...
+    [0, "pressed"], [0.06, "open"], [0.21, "teeth"], [0.31, "open"], [0.42, "thin"],
+    [0.53, "open"], [0.68, "pressed"], [0.91, "breath"],
+    // Open... Open! The seal starts moving on the second call.
+    [1.08, "round"], [1.27, "pressed"], [1.35, "open"], [1.49, "thin"], [1.59, "pressed"],
+    [1.72, "round"], [1.94, "pressed"], [2.02, "shout"], [2.23, "thin"], [2.38, "breath"],
   ],
   rescue: [
-    // Ginny, it’s Harry. Squeeze my hand.
-    [0.04, "open"], [0.19, "thin"], [0.28, "teeth"], [0.43, "still"],
-    [0.61, "open"], [0.74, "teeth"], [0.88, "open"], [1.03, "thin"],
-    [1.12, "teeth"], [1.26, "breath"], [1.54, "teeth"], [1.66, "round"],
-    [1.76, "teeth"], [1.91, "pressed"], [2.02, "open"], [2.16, "thin"],
-    [2.3, "open"], [2.49, "thin"], [2.59, "still"],
+    // Ginny! Ginny!
+    [0, "breath"], [0.05, "open"], [0.18, "thin"], [0.26, "open"], [0.4, "thin"],
+    [0.5, "pressed"], [0.72, "open"], [0.88, "thin"], [1, "open"], [1.17, "thin"],
+    [1.32, "breath"],
+    // Please don’t be dead!
+    [1.51, "pressed"], [1.62, "thin"], [1.81, "teeth"], [1.94, "round"],
+    [2.13, "pressed"], [2.23, "thin"], [2.43, "open"], [2.6, "thin"], [2.73, "breath"],
   ],
   challenge: [
-    // She’s barely breathing!
-    [0.05, "teeth"], [0.2, "pressed"], [0.29, "open"], [0.46, "thin"],
-    [0.53, "teeth"], [0.66, "pressed"], [0.77, "open"], [0.89, "teeth"],
-    [1.02, "open"], [1.15, "thin"], [1.27, "breath"],
-    // What did you do to her?
-    [1.52, "round"], [1.61, "open"], [1.74, "thin"], [1.84, "open"],
-    [1.97, "teeth"], [2.04, "round"], [2.17, "thin"], [2.28, "round"],
-    [2.47, "teeth"], [2.53, "round"], [2.65, "thin"], [2.76, "shout"],
-    [2.94, "open"], [3.03, "thin"], [3.15, "pressed"],
+    // Tom... Tom Riddle?
+    [0.04, "open"], [0.24, "pressed"], [0.49, "open"], [0.66, "pressed"],
+    [0.77, "open"], [0.94, "thin"], [1.09, "breath"], [1.3, "pressed"],
+    // What have you done to her?
+    [1.49, "round"], [1.61, "open"], [1.76, "thin"], [1.85, "open"], [1.99, "teeth"],
+    [2.08, "round"], [2.23, "thin"], [2.32, "open"], [2.48, "thin"], [2.6, "round"],
+    [2.71, "breath"], [2.77, "shout"], [2.96, "open"], [3.04, "thin"], [3.15, "pressed"],
+  ],
+  reunion: [
+    // Ginny! Blimey... You’re alive!
+    [0, "thin"], [0.07, "shout"], [0.25, "pressed"], [0.33, "open"], [0.5, "thin"],
+    [0.56, "pressed"], [0.65, "open"], [0.8, "pressed"], [0.88, "thin"], [1.01, "breath"],
+    [1.34, "round"], [1.52, "thin"], [1.61, "open"], [1.74, "thin"], [1.86, "open"],
+    [2.06, "thin"], [2.13, "breath"], [2.26, "pressed"],
   ],
   confession: [
-    [0.06, "open"], [0.2, "thin"], [0.3, "round"], [0.44, "thin"],
-    [0.52, "open"], [0.62, "thin"], [0.7, "open"], [0.86, "still"],
-    [1.06, "open"], [1.2, "thin"], [1.28, "open"], [1.42, "still"],
-    [1.62, "open"], [1.76, "thin"], [1.86, "open"], [2, "thin"],
-    [2.08, "open"], [2.2, "thin"], [2.3, "open"], [2.46, "still"],
+    // Harry... it was me! Ginny catches her breath before admitting what happened.
+    [0.05, "open"], [0.19, "thin"], [0.32, "still"], [0.52, "thin"], [0.67, "round"],
+    [0.79, "open"], [0.88, "still"], [1, "thin"], [1.14, "still"],
+    // I didn’t mean to!
+    [1.27, "open"], [1.42, "thin"], [1.52, "open"], [1.65, "thin"], [1.76, "still"],
+    [1.88, "open"], [2, "thin"], [2.17, "round"], [2.38, "thin"], [2.48, "still"],
   ],
   comfort: [
-    // I know. I found it. Come on. I’ve got you.
-    [0.06, "open"], [0.2, "thin"], [0.29, "round"], [0.46, "still"],
-    [0.61, "open"], [0.76, "teeth"], [0.85, "open"], [0.98, "thin"],
-    [1.07, "open"], [1.21, "smile"], [1.62, "open"], [1.76, "pressed"],
-    [1.88, "round"], [2.05, "still"], [2.2, "open"], [2.33, "teeth"],
-    [2.43, "open"], [2.55, "thin"], [2.65, "round"], [2.81, "smile"],
+    // It’s all right. He’s gone.
+    [0.06, "thin"], [0.18, "round"], [0.36, "thin"], [0.49, "open"], [0.67, "thin"],
+    [0.77, "breath"], [0.89, "thin"], [1.05, "round"], [1.24, "thin"], [1.38, "breath"],
+    // Come on. Let’s find Ron.
+    [1.61, "open"], [1.75, "pressed"], [1.83, "round"], [1.98, "still"], [2.09, "open"],
+    [2.2, "thin"], [2.31, "teeth"], [2.39, "open"], [2.51, "thin"], [2.63, "round"], [2.81, "smile"],
   ],
   introduction: [
-    // She wrote to me, Harry.
-    [0.12, "teeth"], [0.23, "thin"], [0.35, "round"], [0.55, "thin"],
-    [0.65, "round"], [0.78, "pressed"], [0.88, "teeth"], [1.08, "still"],
-    [1.33, "open"], [1.51, "thin"], [1.62, "teeth"], [1.8, "still"],
-    // I wrote back.
-    [2.28, "open"], [2.42, "thin"], [2.51, "round"], [2.73, "pressed"],
-    [2.91, "open"], [3.08, "thin"], [3.21, "still"], [3.39, "smirk"],
+    // She’s still alive, Harry.
+    [0.1, "teeth"], [0.24, "thin"], [0.43, "teeth"], [0.57, "thin"], [0.67, "open"],
+    [0.82, "thin"], [0.91, "open"], [1.1, "teeth"], [1.22, "still"], [1.43, "open"],
+    [1.6, "thin"], [1.77, "still"],
+    // But only just.
+    [2.21, "pressed"], [2.33, "open"], [2.51, "thin"], [2.68, "round"], [2.86, "thin"],
+    [3.13, "teeth"], [3.25, "open"], [3.47, "teeth"], [3.63, "smirk"],
   ],
   bargain: [
-    [0.08, "open"], [0.22, "thin"], [0.33, "teeth"], [0.46, "thin"],
-    [0.55, "round"], [0.71, "open"], [0.82, "thin"], [0.93, "teeth"],
-    [1.11, "still"], [1.35, "smirk"], [1.69, "teeth"], [1.82, "thin"],
-    [1.92, "open"], [2.08, "pressed"], [2.2, "teeth"], [2.39, "round"],
-    [2.55, "thin"], [2.65, "open"], [2.82, "teeth"], [2.96, "smirk"],
+    // She trusted my diary.
+    [0.04, "teeth"], [0.16, "thin"], [0.28, "open"], [0.42, "teeth"], [0.55, "open"],
+    [0.68, "pressed"], [0.79, "open"], [0.96, "thin"], [1.07, "open"], [1.23, "thin"],
+    [1.36, "open"], [1.47, "thin"], [1.56, "still"],
+    // I fed on her fears.
+    [1.8, "open"], [1.98, "teeth"], [2.1, "open"], [2.24, "thin"], [2.34, "round"],
+    [2.52, "open"], [2.67, "teeth"], [2.76, "thin"], [2.96, "teeth"], [3.07, "smirk"],
   ],
   command: [
-    // Basilisk... Leave the girl. Take him.
-    [0, "pressed"], [0.12, "open"], [0.29, "teeth"], [0.4, "thin"],
-    [0.51, "open"], [0.61, "teeth"], [0.79, "pressed"],
-    [1.23, "teeth"], [1.43, "thin"], [1.53, "open"], [1.66, "thin"],
-    [1.77, "round"], [1.96, "thin"], [2.09, "pressed"],
-    [2.4, "teeth"], [2.48, "open"], [2.65, "thin"], [2.76, "open"], [2.9, "pressed"],
+    // Speak to me, Slytherin,
+    [0.01, "teeth"], [0.11, "pressed"], [0.18, "thin"], [0.32, "round"], [0.47, "pressed"],
+    [0.55, "thin"], [0.71, "still"], [0.82, "teeth"], [0.94, "thin"], [1.09, "open"],
+    [1.24, "thin"], [1.4, "still"],
+    // greatest of the four!
+    [1.59, "open"], [1.75, "thin"], [1.89, "teeth"], [2, "open"], [2.11, "teeth"],
+    [2.23, "thin"], [2.42, "teeth"], [2.75, "round"], [2.89, "shout"], [3.08, "pressed"],
   ],
   panic: [
-    [0, "round"], [0.22, "breath"], [0.33, "tense"], [0.42, "open"],
-    [0.57, "thin"], [0.73, "open"], [0.92, "thin"], [1.04, "teeth"],
-    [1.19, "breath"], [1.37, "pressed"], [1.47, "round"], [1.61, "open"],
-    [1.76, "thin"], [1.89, "teeth"], [2, "shout"], [2.22, "pressed"], [2.34, "breath"],
+    // No! I won’t go back!
+    [0, "round"], [0.2, "breath"], [0.29, "open"], [0.42, "round"], [0.55, "thin"],
+    [0.64, "round"], [0.8, "pressed"], [0.88, "shout"], [1.07, "thin"], [1.2, "tense"],
+    // Not into the diary!
+    [1.38, "open"], [1.51, "thin"], [1.65, "round"], [1.78, "thin"], [1.91, "shout"],
+    [2.08, "open"], [2.21, "thin"], [2.35, "breath"],
   ],
 };
 export function lipPose(delivery, age) {
@@ -81,7 +96,7 @@ export function voiced(pose) {
   return pose === "thin" || pose === "teeth" || pose === "round" || pose === "open" || pose === "shout";
 }
 export const blinkTimes = {
-  gate: 0.72, rescue: 1.38, challenge: 1.34, confession: 0.95, comfort: 1.42,
+  reunion: 0.79, gate: 0.72, rescue: 1.38, challenge: 1.34, confession: 0.95, comfort: 1.42,
   introduction: 2.04, bargain: 1.22, command: 0.99, panic: 1.34,
 };
 
@@ -93,15 +108,14 @@ const looks = {
     [1.24, "forward"], [1.82, "narrow"], [2.54, "forward"],
   ],
   rescue: [
-    [0, "down"], [0.78, "dip"], [1.38, "wide"], [1.9, "forward"],
-    [1.99, "dip"], [2.06, "down"],
+    [0, "down"], [0.81, "dip"], [1.38, "down"], [2.32, "dip"], [2.53, "down"],
   ],
   challenge: [
     [0, "down"], [0.9, "dip"], [0.97, "forward"], [1.04, "wide"],
-    [1.34, "narrow"], [2.33, "forward"], [2.77, "narrow"],
+    [1.34, "forward"], [2.16, "narrow"],
   ],
   comfort: [
-    [0, "down"], [0.58, "dip"], [1.42, "forward"], [2.08, "dip"], [2.18, "down"],
+    [0, "dip"], [1.42, "forward"], [2.21, "soft"],
   ],
   // The short turn and dip frames bridge two fixations with a single pixel.
   introduction: [
@@ -120,6 +134,7 @@ const looks = {
     [0, "wide"], [0.29, "startled"], [0.37, "glance"], [0.7, "turn"], [0.76, "dip"],
     [0.82, "down"], [1.34, "startled"], [1.6, "wide"], [2.28, "startled"],
   ],
+  reunion: [[0, "wide"], [0.79, "worried"], [2.13, "soft"], [2.26, "hug"]],
   confession: [[0, "down"], [0.95, "forward"], [1.62, "wide"], [2.32, "forward"]],
 };
 
@@ -374,4 +389,4 @@ const ginny = {
   ],
 };
 
-export const cast = [harry, tom, ginny];
+export const cast = [harry, tom, ginny, ron];
