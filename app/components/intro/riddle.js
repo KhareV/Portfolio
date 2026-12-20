@@ -120,6 +120,12 @@ const nose = [
 
 // Brows lead some changes of gaze and hold through blinks.
 const expressions = {
+  listen: [[0, "calm"], [1.1, "lift"], [2.2, "calm"]],
+  fear: [[0, "calm"], [1.9, "lift"], [2.6, "knit"]],
+  chamber: [[0, "lift"], [1.5, "calm"]],
+  lure: [[0, "calm"], [1.85, "knit"]],
+  curse: [[0, "knit"], [1.5, "lift"]],
+  name: [[0, "calm"], [1.53, "lift"], [2.4, "calm"]],
   introduction: [[0, "calm"], [0.74, "lift"], [1.47, "calm"], [2.86, "lift"], [3.28, "calm"]],
   bargain: [[0, "lift"], [0.88, "calm"], [1.3, "lift"], [1.85, "calm"], [2.38, "knit"]],
   command: [[0, "knit"], [0.22, "calm"], [1.35, "knit"], [1.94, "calm"], [2.37, "knit"]],
