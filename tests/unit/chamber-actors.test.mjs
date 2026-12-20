@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { characterFrames, footfall } from "../../app/components/intro/actors.js";
+import { characterFrames, footfall, runningFoot } from "../../app/components/intro/actors.js";
 
 test("planted feet cancel track travel and only faster strides have a flight phase", () => {
   for (const pace of [0, 0.5, 1]) {
@@ -16,6 +16,16 @@ test("planted feet cancel track travel and only faster strides have a flight pha
     assert.deepEqual(footfall(30, pace), [heel, 0]);
     assert.equal(airborne, [0, 2, 6][pace * 2]);
   }
+});
+
+test("Ron's leading boot holds the ground for 12 pixels of travel before takeoff", () => {
+  for (let frame = 0; frame <= 8; frame++) {
+    assert.deepEqual(runningFoot(6 + frame), [6 - 1.5 * frame, 0]);
+  }
+  for (let frame = 15; frame < 18; frame++) {
+    assert.ok(runningFoot(frame)[1] > 0 && runningFoot(frame + 12)[1] > 0);
+  }
+  assert.deepEqual(runningFoot(30), runningFoot(6));
 });
 
 // Record the raster commands without a browser or GPU. A single overflow
@@ -68,7 +78,7 @@ test("all directions and poses fit their atlas cells, with spells attached to th
     assert.equal(get(kind, view, mode, index), pose);
   }
   for (let view = -2; view <= 2; view++) {
-    for (let kind = 0; kind < 3; kind++) {
+    for (let kind = 0; kind < 4; kind++) {
       for (const mode of ["idle", "walk", "jog", "run"]) {
         for (let i = 0; i < (mode === "idle" ? 4 : 24); i++) check(kind, view, mode, i);
       }
@@ -84,13 +94,24 @@ test("all directions and poses fit their atlas cells, with spells attached to th
     check(1, 1, "command", i);
     check(1, 1, "panic", i);
     check(2, 1, "clasp", i);
+    check(3, 0, "brake", i);
+  }
+  for (let i = 0; i <= 20; i++) check(3, 0, "catch", i);
+  for (const kind of [2, 3]) {
+    for (let i = 0; i <= 12; i++) check(kind, 0, "hug", i);
+    for (let i = 0; i <= 5; i++) check(kind, 2, "join", i);
+    for (let i = 0; i < 24; i++) check(kind, 2, "together", i);
+  }
+  for (let i = 0; i < 24; i++) {
+    check(0, 2, "lookBack", i);
+    check(0, 2, "lead", i);
   }
   for (let i = -1; i <= 48; i++) check(2, 0, "rise", i);
   assert.ok(slots.size > 1);
 });
 
 test("speech and blinks change each face without changing the stance or wand position", () => {
-  for (const kind of [0, 1, 2]) {
+  for (const kind of [0, 1, 2, 3]) {
     for (const view of [0, 1, 2]) {
       const get = characterFrames(sheet);
       const read = (blink, talk) => {
@@ -117,12 +138,13 @@ test("speech and blinks change each face without changing the stance or wand pos
   }
 });
 
-test("the last recovery frame matches Ginny's standing pose on the next beat", () => {
-  function render(mode, frame) {
+test("Ginny's recovery and Ron's reach end on the first frame of the next pose", () => {
+  function render(kind, mode, frame) {
     const {
       source: [image, x, y],
-    } = characterFrames(sheet)(2, 0, mode, frame);
+    } = characterFrames(sheet)(kind, 0, mode, frame);
     return image.dots.map(([a, b, ...rest]) => [a - x, b - y, ...rest]);
   }
-  assert.deepEqual(render("rise", 48), render("idle", 0));
+  assert.deepEqual(render(2, "rise", 48), render(2, "idle", 0));
+  assert.deepEqual(render(3, "catch", 20), render(3, "hug", 10));
 });
