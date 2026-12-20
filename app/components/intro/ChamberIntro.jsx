@@ -109,6 +109,7 @@ export default function ChamberIntro({ enabled, onReveal, onComplete }) {
             role="img"
             aria-label="Harry Potter and the Basilisk"
           />
+          <div id="chamber-avatar" aria-hidden="true" />
           <canvas id="chamber-face" width="96" height="96" aria-hidden="true" hidden />
           <canvas id="chamber-art" width="480" height="320" aria-hidden="true" />
           <button id="chamber-start" type="button" aria-label="Press Start" hidden>
