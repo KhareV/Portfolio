@@ -110,6 +110,13 @@ const uniforms = [
     tie: "#872025",
     stripe: "#dba357",
   },
+  {
+    coat: "#550f18",
+    fold: "#99201b",
+    light: "#e54721",
+    trim: "#74101b",
+    edge: "#d9341c",
+  },
 ];
 
 function shoes({ stroke, box }, hip, knee, sole, dx, dy, near, toe) {
@@ -167,6 +174,17 @@ function robe({ stroke, fill, box }, kind, view, neck, hip, tail, front, width) 
     right = offset(neck, width, 1);
   const waist = offset(hip, -width + 1, 0),
     belt = offset(hip, width - 1, 0);
+  if (kind === 3) {
+    // Ron wears a short jumper. The legs stay visible below its ribbed hem.
+    stroke(ink, 3, left, waist, belt, right, left);
+    fill(coat, left, waist, belt, right);
+    fill(fold, left, offset(waist, 2, -2), offset(belt, 0, -4), right);
+    stroke(light, 1, left, neck, right);
+    stroke(trim, 2, waist, belt);
+    stroke(edge, 1, offset(waist, 1, -1), offset(belt, -1, -1));
+    if (view >= 0) stroke("#ffdfbb", 2, offset(neck, -2, 0), offset(neck, 2, 2), right);
+    return;
+  }
   const hem = offset(between(tail, front, 0.5), 0, 1);
   const contour = [neck, left, waist, tail, hem, front, belt, right, neck];
   stroke(ink, 2, ...contour);
@@ -260,9 +278,34 @@ const leap = [
   [3, 3, 4, 0, -4, 0], [1, 2, 4, 0, -4, 0], [0, 1, 4, 0, -4, 0],
 ];
 
+// At a sprint each planted boot travels 1.5px back per frame. After
+// toe-off the heel folds up behind the knee before the next foot strike.
+export function runningFoot(phase) {
+  const f = (phase + 18) % 24;
+  if (f <= 8) return [6 - 1.5 * f, 0];
+  const t = (f - 8) / 16;
+  return [12 * t - 6 - 6 * sin(2 * PI * t), 9 * sin(PI * t) * (1.4 - t)];
+}
+
+// Ron plants the leading heel, absorbs his weight and brings the back
+// foot under him. Each pose gives hip drop, lean and rear ankle lift.
+const stop = [
+  [0, 4, 5], [1, 3, 3], [3, 2, 1], [4, 0, 0], [3, -1, 1],
+  [2, 0, 2], [1, 1, 1], [0, 1, 0], [0, 0, 0],
+];
+
 function figure(pen, kind, view, mode, frame, speaking) {
   const pace = mode === "run" ? 1 : mode === "jog" ? 0.5 : 0;
-  const moving = pace > 0 || mode === "walk";
+  const sprint = kind === 3 && mode === "run";
+  const together = mode === "together";
+  const join = mode === "join" ? frame / 5 : 0;
+  const guiding = mode === "lead" || mode === "lookBack";
+  const moving = pace > 0 || mode === "walk" || guiding || together;
+  const brake = mode === "brake";
+  const [sink, shift, heelLift] = brake ? stop[frame] : [0, 0, 0];
+  // Ron reaches for Ginny before he drops to her height. Continue the
+  // same gesture into the hug so his hands never fall back to his sides.
+  const reachOut = mode === "catch" ? min(1, frame / 10) : 0;
   const jump = mode === "jump",
     cast = mode === "cast",
     idle = mode === "idle" || mode === "guard" || mode === "clasp";
@@ -270,7 +313,10 @@ function figure(pen, kind, view, mode, frame, speaking) {
   const panic = mode === "panic" ? frame / 8 : 0;
   const guard = mode === "guard" ? frame / 8 : 0;
   const clasp = mode === "clasp" ? frame / 8 : 0;
-  const kneel = mode === "reach" ? frame / 6 : 0;
+  const hug = mode === "catch" ? max(0, frame - 10) / 10 : mode === "hug" ? min(1, frame / 10) : 0;
+  const concern = reachOut * (1 - hug);
+  const squeeze = mode === "hug" ? max(0, frame - 10) / 2 : 0;
+  const kneel = mode === "reach" ? frame / 6 : kind === 3 ? hug * 0.69 : 0;
   const brace = mode === "brace" ? frame / 7 : 0;
   const cough = mode === "cough" ? frame / 7 : 0;
   const recoil = mode === "hurt" ? frame / 7 : 0;
@@ -284,15 +330,17 @@ function figure(pen, kind, view, mode, frame, speaking) {
     dy = sin(angle);
   const turn = (point, forward, side, height) =>
     offset(point, forward * dx - side * dy, (forward * dy + side * dx) / 1.65 - height);
-  const size = [0, 3, -2][kind];
+  const size = [0, 3, -2, 2][kind];
   const cycle = ((frame - 6) * PI) / 12;
-  const bounce = moving ? mix(0.95, 1.55, pace) * sin(2 * cycle + mix(0.85, 0.4, pace)) : 0;
-  const crouch = drop + kneel * 8 + 3 * brace + 2 * recoil + 4 * cough + (cast ? 2 : 0);
-  const hip = [0, -18 - size * 0.5 + bounce + crouch];
+  const bounce = moving
+    ? (sprint ? 1.65 : mix(0.95, 1.55, pace)) * sin(2 * cycle + mix(0.85, 0.4, pace))
+    : 0;
+  const crouch = sink + 2 * concern + drop + kneel * 8 + 3 * brace + 2 * recoil + 4 * cough + (cast ? 2 : 0);
+  const hip = [hug * 2, -18 - size * 0.5 + bounce + crouch];
   const lean =
-    pitch + 6 * panic + 2 * guard + 2 * clasp +
+    shift + 3 * concern + pitch + 6 * panic + 2 * guard + 2 * clasp +
     (moving ? mix(kind === 1 ? 0.5 : 1.3, 4.8, pace) : 0) +
-    kneel * 4 +
+    kneel * (kind === 3 ? 3 : 4) + (kind === 2 ? hug : 0) + squeeze * 0.5 +
     brace * 2 -
     recoil * 5 +
     thrust * 3 + cough * 6;
@@ -303,35 +351,51 @@ function figure(pen, kind, view, mode, frame, speaking) {
     14 + size * 0.5 - abs(lean) * 0.35 + (mode === "idle" && frame & 1 ? 1 : 0),
   );
   const chin = turn(neck, kind === 1 ? 0.5 : 1, 0, (view < 0 ? -1.1 : -0.2) - kneel * 2);
+  // Tuck their chins past each other as the shoulders come together.
+  if (hug) chin[0] -= (kind === 2 ? 3 : 2) * hug;
   const heels = [],
     hands = [],
     legs = [];
-  const swing = mix([5, 3, 4][kind], 9, pace);
+  const swing = mix([5, 3, 4, 6][kind], 9, pace);
   const flight = jump ? sin((frame * PI) / 17) : 0;
   let tip;
   for (const side of [-1, 1]) {
     const near = side === 1;
     const phase = (frame + (near ? 0 : 12)) % 24;
     const stand = (cast ? 5 : 2.3 - 1.8 * abs(dy)) + 3 * (brace + recoil) + 4 * kneel;
-    const [step, height] = moving
-      ? footfall(phase, pace)
-      : jump
-        ? near
-          ? [trail, lift]
-          : [lead, up]
-        : [-side * stand, 0];
+    let step = -side * stand, height = 0;
+    if (sprint) [step, height] = runningFoot(phase);
+    else if (brake) {
+      step = near ? max(0, 6 - frame * 1.7) : -2 - 4 * sin(PI * frame / 8);
+      height = near ? 0 : heelLift;
+    } else if (moving) [step, height] = footfall(phase, pace);
+    else if (jump) [step, height] = near ? [trail, lift] : [lead, up];
     const foot = turn([0, -1], step, side * (moving ? 2 : 2.5), height);
-    if (pace && step < 0) foot[0] -= dx * min(4, height) * pace;
+    if (!sprint && pace && step < 0) foot[0] -= dx * min(4, height) * pace;
     const socket = turn(hip, 0, side * 1.8, 0);
     const flex = max(0, 0.7 + 0.85 * height + 0.6 * crouch - abs(step) * 0.22);
     const drive = (jump && !near ? 0.45 : pace * 0.43) * height;
     const knee = turn(between(socket, foot, 0.51), flex + drive, 0, height * 0.38 + drive);
+    if (sprint || brake) {
+      // Solve the two equal leg segments in profile. The knee stays in
+      // front of the ankle, even when the trailing heel comes up high.
+      const vx = foot[0] - socket[0], vy = foot[1] - 3 - socket[1];
+      const length = hypot(vx, vy) || 1;
+      const bend = Math.sqrt(max(0, 8.7 ** 2 - (length / 2) ** 2)) / length;
+      knee[0] = socket[0] + vx / 2 + vy * bend;
+      knee[1] = socket[1] + vy / 2 - vx * bend;
+    }
     if (near && kneel) knee[1] += 5 * kneel;
+    if (kind === 3 && hug) {
+      knee[0] = mix(knee[0], near ? 0 : 8, hug);
+      knee[1] = mix(knee[1], near ? 0 : -10, hug);
+      foot[0] = mix(foot[0], near ? -8 : 7, hug);
+    }
     legs.push(() => shoes(pen, socket, knee, foot, dx, dy, near, height > 3 && step < 0 ? 1 : 0));
 
     // The trailing foot lifts the back of the robe. The heel and sole
     // turn toward the camera underneath the curved, raised hem.
-    if (moving && view < 0 && step < -1 && height > 1) {
+    if (kind !== 3 && moving && view < 0 && step < -1 && height > 1) {
       const { coat, fold, trim } = uniforms[kind];
       const heel = offset(foot, -dx * 1.4, -3);
       const bend = offset(heel, 0, -3);
@@ -376,7 +440,17 @@ function figure(pen, kind, view, mode, frame, speaking) {
     if (guard && near) hand = between(hand, offset(neck, 9, 6), guard);
     if (clasp) hand = between(hand, offset(chin, near ? 2 : 5, 3), clasp);
     if (jump) hand = turn(shoulder, side * 10 * flight, side * 2, -11 + (near ? 14 : 9) * flight);
-    if (kneel) hand = turn(shoulder, (near ? 3 : 11) * kneel, side, -12 + kneel * 2);
+    if (mode === "reach") hand = turn(shoulder, (near ? 3 : 11) * kneel, side, -12 + kneel * 2);
+    if (reachOut) {
+      const reach = near ? reachOut ** 2 : reachOut;
+      hand = between(hand, offset(neck, near ? 8 : 12, near ? 8 : 4), reach);
+    }
+    if (hug) {
+      // Reach past the other shoulder. Ron is in front, with the near
+      // sleeve crossing Ginny's back as he drops to one knee.
+      const reach = offset(neck, near ? 12 : 10, kind === 3 ? -1 : 5);
+      hand = between(hand, reach, hug);
+    }
     if (brace) hand = turn(shoulder, (near ? 6 : 10) * brace, side * 2, -12 + brace * 10);
     if (recoil) hand = turn(shoulder, (near ? -8 : 6) * recoil, side * 2, -12 + recoil * 9);
     if (cough) {
@@ -391,12 +465,31 @@ function figure(pen, kind, view, mode, frame, speaking) {
     if (idle && !near && view >= 0 && view < 2) elbow = offset(neck, 5, 8);
     if (idle && kind === 2 && near && view >= 0) elbow = turn(shoulder, 0.5, 0.5, -8);
     if (order && !near) elbow = between(elbow, offset(neck, 10, 2), order);
+    if (reachOut) elbow = between(elbow, offset(neck, near ? 2 : 5, near ? 9 : 7), reachOut);
+    if (hug) elbow = between(elbow, offset(neck, 6, kind === 3 ? 4 : 7), hug);
+    if (guiding && near) {
+      elbow = offset(neck, -6, 8);
+      hand = offset(neck, -8, 6);
+    }
+    if (sprint || brake) {
+      // Bent elbows pump opposite the landing boot. On the last step the
+      // hands drop and the shoulders carry through over the planted leg.
+      const pump = sprint ? -side * cos(cycle + 0.45) : -side;
+      const weight = sprint ? 1 : 1 - frame / 8;
+      elbow = between(elbow, offset(shoulder, 6 * pump - 2, 5 - 2 * abs(pump)), weight);
+      hand = between(hand, offset(shoulder, 8 * pump + 3, 4 - 4 * pump), weight);
+    }
+    if ((together || join) && !near) {
+      hand = between(hand, [9, -17], together ? 1 : join);
+      elbow = offset(between(shoulder, hand, 0.5), 0, 1);
+    }
     if (near && cough) elbow = turn(shoulder, 4, 2, -8);
     if (cast && near) elbow = offset(between(shoulder, hand, 0.5), -1, 4 - 4 * thrust);
     if (near && !kind) {
       tip = cast
         ? offset(hand, 3 + 8 * thrust, -10 + (9 + view * 2) * thrust)
         : offset(hand, idle && view >= 0 ? 9 : view === -2 ? 6 : 4 + arm * 0.55, 8 - arm * 0.77);
+      if (guiding) tip = offset(hand, -5, -7);
       if (guard) tip = offset(hand, 9, 8 - 16 * guard);
       if (cough) tip = offset(hand, 9, -5);
       if (jump || brace || recoil) tip = offset(hand, 7, -7);
@@ -432,7 +525,7 @@ function figure(pen, kind, view, mode, frame, speaking) {
   if (!farHandVisible) hands[0]();
   if (kind === 2 && view >= 0) hair(pen, chin, sway);
   // In profile the near knee passes through the slit.
-  const covered = view < 0;
+  const covered = view < 0 && kind !== 3;
   if (covered) legs[1]();
   if (kind === 1) {
     const corner = offset(tail, -4 - order * 5, 2 - 6 * order);
@@ -485,7 +578,9 @@ function figure(pen, kind, view, mode, frame, speaking) {
     }
     pen.box("#eab54a", offset(end, 0, 7), 3);
   }
-  head(pen, kind, facing, chin, (mode === "idle" && frame > 1) || cough > 0.55, cough * 0.28, speaking || cough > 0.45);
+  const blink = (mode === "idle" && frame > 1) || (brake && frame === 7) || cough > 0.55 || hug > 0.75;
+  const headView = mode === "lookBack" || mode === "join" || (kind === 2 && hug > 0.55) ? 1 : facing;
+  head(pen, kind, headView, chin, blink, cough * 0.28, speaking || cough > 0.45);
   if (kind !== 2) hands[1]();
   return tip;
 }

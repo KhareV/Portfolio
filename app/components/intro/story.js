@@ -6,6 +6,10 @@ import { castFrame } from "./casting.js";
 import { basiliskHead, enamel, hingeColumn, skinMap } from "./basilisk.js";
 import { airHalfTime, characterFrames, figureScale, jumpHeight, leapHalfTime, stepDistance } from "./fightCast.js";
 
+// Keep the LCD alive while the console pulls back from the doorway.
+export const pullback = 135, storyEnd = 139.8;
+const call = 128.12, plant = 128.48, embrace = 130, releaseHug = 131.65, leave = 132.54;
+
 // Procedural pixel art, motion tracks and audio cues from Chamber Encore.
 // All scene state is scoped to one playback and released with the intro.
 export function createStory(ctx, A, make, math, face = make(96, 96)) {
@@ -834,9 +838,14 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     [117.8, -48, 59],
     [119.2, -61, 62],
     [126.65, -61, 62],
-    [128, 10, 86],
-    [130, 12, 95],
-    [155, 12, 95],
+    // Harry makes room for Ginny, waits for them, then leads the way.
+    [127.52, -43, 49],
+    [128.03, -43, 49],
+    [129.12, -39, 69],
+    [131.96, -39, 69],
+    [133.36, -21, 107],
+    [pullback, -18, 144],
+    [storyEnd, -16, 241],
   ];
 
   const shots = [
@@ -864,20 +873,46 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     ],
     girl = [
       [0, ...gin],
-      [126.8, ...gin],
-      [128.6, -14, 83],
-      [130, -12, 95],
+      [126.92, ...gin],
+      [127.65, -56, 80],
+      [128.52, -22, 83],
+      [128.92, -22, 83],
+      [129.55, -10, 84],
+      [embrace, -4, 85],
+      [130.56, 0, 85],
+      [releaseHug, 0, 85],
+      [132.35, -1, 86],
+      [leave, -1, 86],
+      [133.42, -1, 102],
+      [pullback, -1, 134],
+      [storyEnd, -1, 235],
+    ],
+    ron = [
+      // Start beyond the right arch. The bend brings his face into profile.
+      [126.56, 139, 67],
+      [127.56, 80, 71],
+      [128.28, 34, 80],
+      [128.74, 20, 86],
+      [embrace, 20, 86],
+      [130.56, 15, 89],
+      [releaseHug, 15, 89],
+      [132.35, 17, 86],
+      [leave, 17, 86],
+      [133.42, 17, 102],
+      [pullback, 17, 134],
+      [storyEnd, 17, 235],
     ];
   const words = [
-    [37.6, 40.45, 0, "Open...", "Come on, open!", "gate"],
-    [46.8, 49.7, 0, "Ginny, it’s Harry.", "Squeeze my hand.", "rescue"],
-    [50.45, 54.3, 1, "She wrote to me, Harry.", "I wrote back.", "introduction"],
-    [55, 58.4, 0, "She’s barely breathing!", "What did you do to her?", "challenge"],
-    [59, 62.3, 1, "I lent her an ear.", "She lent me her life.", "bargain"],
-    [62.6, 65.8, 1, "Basilisk...", "Leave the girl. Take him.", "command"],
-    [114.7, 117.2, 1, "No! Not the diary!", "Potter, stop!", "panic"],
-    [120.7, 123.3, 2, "I threw it away, Harry.", "I swear I did.", "confession"],
-    [123.6, 126.65, 0, "I know. I found it.", "Come on. I’ve got you.", "comfort"],
+    [37.6, 40.45, 0, "Parseltongue...", "Open... Open!", "gate"],
+    [46.8, 49.7, 0, "Ginny! Ginny!", "Please don’t be dead!", "rescue"],
+    [50.45, 54.3, 1, "She’s still alive, Harry.", "But only just.", "introduction"],
+    [55, 58.4, 0, "Tom... Tom Riddle?", "What have you done to her?", "challenge"],
+    [59, 62.3, 1, "She trusted my diary.", "I fed on her fears.", "bargain"],
+    [62.6, 65.8, 1, "Speak to me, Slytherin,", "greatest of the four!", "command"],
+    [114.7, 117.2, 1, "No! I won’t go back!", "Not into the diary!", "panic"],
+    [120.7, 123.3, 2, "Harry... it was me!", "I didn’t mean to!", "confession"],
+    [123.6, 126.65, 0, "It’s all right. He’s gone.", "Come on. Let’s find Ron.", "comfort"],
+    [call, call + 2.7, 3, "Ginny! Blimey...", "You’re alive!", "reunion"],
   ];
   // Hermite splines round moving corners without adding a pause at every marker.
   const tracks = new Map();
@@ -899,10 +934,9 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     });
   }
   function buildMotion() {
-    for (let track of [route, tom, girl]) {
-      // The camera only samples story time through 130s. Once a track
-      // ends it holds its last pose. Keep double precision for stride cues.
-      const end = Math.ceil(min(130, track.at(-1)[0]) * 60);
+    for (let track of [route, tom, girl, ron]) {
+      // Hold the last pose when the track ends. Keep double precision for stride cues.
+      const end = Math.ceil(min(storyEnd, track.at(-1)[0]) * 60);
       const list = new Float64Array((end + 1) * 3);
       let last = raw(track, 0, 1), r = 0, span = 1;
       for (let i = 0; i <= end; i++) {
@@ -1010,7 +1044,11 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     fx = mix(fx, -28, cutaway);
     fy = mix(fy, 43, cutaway);
     let rescue = S(t, 117.72, 119.94);
-    return [mix(fx, clamp(x + 3, -29, 29) * S(t, 129.8, 126), rescue), mix(fy, y - 12, rescue)];
+    // Settle on the doorway between the three friends, then follow them out.
+    const door = S(t, 126.65, 128.64);
+    const pan = -29 + 26 * door + 3 * S(t, releaseHug, 134);
+    const tilt = 50 + 33 * door + 19 * S(t, leave, 134.52);
+    return [mix(fx, pan, rescue), mix(fy, tilt, rescue)];
   }
 
   function camera(t) {
@@ -1878,7 +1916,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
         const light = k < 0.5 ? "#e3ddd2" : k < 0.72 ? "#cdbd8e" : "#b8973f";
         dot(x, y, (x + y) % 2 ? "#0d0907" : light);
       }
-    lettering(["Harry", "Tom Riddle", "Ginny"][k], 113, "#ffd582");
+    lettering(["Harry", "Tom Riddle", "Ginny", "Ron"][k], 113, "#ffd582");
     lettering(str, 125, "#fffaf0");
     if (sub) lettering(sub, 136, "#fffaf0");
   }
@@ -2032,13 +2070,89 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
         }
     }
   }
+  // Use the same travel for planted feet and their sound cues.
+  function steps(track, t) {
+    const distance = stride(track, t);
+    if (track !== route && t >= leave) {
+      // Start on opposite feet. Both siblings cover the same ground.
+      return (distance - stride(track, leave)) / stepDistance + (track === ron ? 1 : 0);
+    }
+    if (track !== ron) return distance / stepDistance;
+    // Arrive on phase six, with the near heel planted for the stop.
+    return 6.5 + (distance - stride(ron, plant)) / 18;
+  }
+
+  function reunion(t, p, track, kind) {
+    const brother = track === ron;
+    const draw = (view, mode, frame) => drawActor(p, kind, view, brother, mode, frame, 1, false);
+    if (t >= leave) {
+      // The inside hands meet at the same world point and stay together.
+      draw(2, "together", round(steps(track, t) * 12) % 24);
+    } else if (t >= 132.29) {
+      draw(2, "join", round(5 * S(t, 132.29, leave)));
+    } else if (brother && t >= 128.98 && t < 130.56) {
+      const reach = S(t, 128.98, 129.78);
+      draw(0, "catch", round(10 * (reach + S(t, embrace, 130.56))));
+    } else if (t >= embrace) {
+      const hug = pulse(t, embrace, 130.56, releaseHug, 132.35);
+      const squeeze = pulse(t, 130.68, 130.96, 131.14, 131.48);
+      draw(t > 132.14 ? 1 : 0, "hug", round(10 * hug + 2 * squeeze));
+    } else if (brother && t < plant) {
+      draw(0, "run", round(steps(track, t) * 12) % 24);
+    } else if (brother) {
+      draw(0, "brake", round(8 * u(t, plant, 128.98)));
+      // The front boot catches in a joint between flagstones.
+      const skid = u(t, plant, plant + 0.38);
+      for (let i = 0; i < 6 && skid < 1; i++) {
+        const x = 21 + skid * (5 + 11 * R(i, 14));
+        const y = 86 + i % 3 - (2 + i % 4) * sin(PI * skid);
+        dot(x, y, i % 2 ? "#c6c19c" : "#75816b");
+      }
+    } else if (t >= 128.52 && t < 128.92) {
+      draw(1, "clasp", round(6 * pulse(t, 128.52, 128.68, 128.76, 128.92)));
+    } else {
+      const view = t < 127.58 ? 1 : 0;
+      draw(view, "walk", round(steps(track, t) * 12) % 24);
+    }
+  }
+  function leadHome(t) {
+    if (t >= 129.12 && t < 131.96) {
+      // A small nod as the two embrace. Hold the low idle pose through the blink.
+      const nod = t >= 130.7 && t < 131.28;
+      const blink = t >= 130.77 && t < 130.93;
+      drawActor(hero, 0, 1, false, "idle", blink ? 2 : nod ? 0 : 1, 1, false);
+      return;
+    }
+    if (t >= 127.52 && t < 128.03) {
+      person(...hero, PI / 4);
+      return;
+    }
+    const view = t < 127.52 ? 0 : 2;
+    const mode = t < 131.96 ? "walk" : t >= 133.45 && t < 134.1 ? "lookBack" : "lead";
+    const frame = round(steps(route, t) * 12) % 24;
+    const [x, y] = drawActor(hero, 0, view, false, mode, frame, 1, false);
+    if (mode === "walk") return;
+    // Carry a small pool of wand light over the steps as the LCD recedes.
+    const lit = S(t, 132.14, 132.66);
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha = lit * 0.3;
+    sprite(A.shine, x - 23, hero[1] - 8, 46, 23);
+    c.globalAlpha = lit * (0.42 + 0.05 * sin(6 * t));
+    sprite(A.shine, x - 11, y - 11, 22, 22);
+    c.globalAlpha = lit;
+    rect(x - 2, y, 5, 1, "#bda25b");
+    rect(x, y - 2, 1, 5, "#ffdf84");
+    dot(x, y, "#fffce4");
+    c.restore();
+  }
   function rescue(t, g) {
     if (t >= 120.55) {
       shadowAt(g);
-      if (t < 126.8) {
+      if (t < 126.92) {
         const clasp = S(t, 120.55, 121.3) * S(t, 125.2, 123.65);
         drawActor(g, 2, 1, false, "clasp", round(8 * clasp), 1, false);
-      } else gait(girl, t, hero, 0, 0, 0, 2);
+      } else reunion(t, g, girl, 2);
       return;
     }
     const prone = 1 - S(t, 117.48, 119.24);
@@ -2297,6 +2411,13 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       });
       let g = path(girl, t);
       queue(g[1], () => rescue(t, g));
+      if (t >= ron[0][0]) {
+        const r = path(ron, t);
+        queue(r[1], () => {
+          shadowAt(r);
+          reunion(t, r, ron, 3);
+        });
+      }
       const p = path(tom, t);
       if (t > 113.5 && t < 117.8) queue(p[1], () => returnToDiary(t, p));
       if (t > 48.55 && t < 66.3) queue(p[1], () => {
@@ -2475,11 +2596,9 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
                 ? gin
                 : t < 65
                   ? path(tom, t)
-                  : t > 126.65
-                    ? [0, 137]
-                    : t > 113
-                      ? path(girl, t)
-                      : focus;
+                  : t > 113
+                    ? path(girl, t)
+                    : focus;
     if (t > 113.5 && t < 117.8) mark = blend(path(tom, t), book, S(t, 116, 117.2));
     if (beat) mark = beat.mark;
     cam = camera(t);
@@ -2503,6 +2622,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
             wand = drawActor(hero, 0, 0, false, "guard", round(8 * raise), 1, false);
             return;
           }
+          if (t >= 126.65) return leadHome(t);
           // Hold a standing pose at the cast mark until the next input.
           const stopped = t < 36 && passage.snakes.find((snake) => snake.stop === t);
           if (stopped) return pathCast(stopped, q);
@@ -2612,10 +2732,13 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       [118.3, "rustle", 0.24, 0.7],
       [119.46, "rustle", 0.064, 1.25],
       [120.45, "rustle", 0.17],
-      [129.95, "turn", 0.25, 0.61],
-      [138.05, "chime", 0.23, 0.75],
-      [148.7, "turn", 0.21, 0.5],
-      [154.18, "clear", 0.24],
+      [128.64, "rustle", 0.14, 1.14, 2, 0.28],
+      [130.5, "rustle", 0.18, 0.82],
+      [132.16, "rustle", 0.1, 0.95],
+      [pullback - 0.05, "turn", 0.25, 0.61],
+      [pullback + 8.05, "chime", 0.23, 0.75],
+      [pullback + 18.7, "turn", 0.21, 0.5],
+      [pullback + 24.18, "clear", 0.24],
     ])
       cue(...q);
     // Pan from the projected source. Use the continuous framing here
@@ -2663,21 +2786,22 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       cue(hit, "rock", size >= 1 ? 0.54 : 0.21 * size, 2.7 - 1.55 * size, size >= 1 ? 4 : 2, pan);
     }
     for (const [start] of words) cue(start, "voice", 0.16, 1, 3);
-    for (let s = 20.32; s < 130; s += 4.27)
+    for (let s = 20.32; s < storyEnd; s += 4.27)
       cue(s, "drop", 0.085, 0.76 + R(4, s) * 0.5, 0, 0.8 * sin(s));
     // Match the stride phase drawn by gait(). Each planted shoe has its own quiet sample.
     const contacts = [];
-    for (const p of [route, girl]) {
+    for (const p of [route, girl, ron]) {
       let last = -1,
-        previous = floor(stride(p, 20) / stepDistance + 0.5);
-      for (let frame = 1201; frame < 7800; frame++) {
+        previous = floor(steps(p, 20) + 0.5);
+      for (let frame = 1201; frame < storyEnd * 60; frame++) {
         const t = frame / 60,
-          phase = floor(stride(p, t) / stepDistance + 0.5);
+          phase = floor(steps(p, t) + 0.5);
         if (phase === previous) continue;
         previous = phase;
         const speed = (stride(p, t + 0.1) - stride(p, t - 0.1)) * 5;
         if (speed < 7 || t - last < 0.181) continue;
-        if (p === girl && t < 126.8) continue;
+        if (p !== route && t > embrace && t <= leave) continue;
+        if (p === ron && t < 127) continue;
         if (p === route && t >= 68 && t < 113.6) {
           if (
             abs(nearEvent(leaps, t)) < leapHalfTime ||
@@ -2696,7 +2820,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
         contacts.push({
           t,
           name: "step",
-          v,
+          v: v * (1 - S(t, pullback, storyEnd)),
           rate: 0.96 + 0.06 * R(frame, 12) + 0.038 * run,
           priority: 1,
           pan: path(p, t)[0] / 210,

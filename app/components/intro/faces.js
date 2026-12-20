@@ -5,11 +5,13 @@ const hair = [
   { x: "#05030b", h: "#171421", l: "#383247" },
   { x: "#15121b", h: "#292330", l: "#504355" },
   { x: "#622324", h: "#b1431e", l: "#e87932" },
+  { x: "#621410", h: "#ce3910", l: "#ff9429", a: "#ffd06c" },
 ];
 const skin = [
   { s: "#894636", t: "#d28a60", f: "#ffcb94", r: "#271827", v: "#b35232", M: "#854034" },
   { s: "#986555", t: "#d29b7b", f: "#f5d6b5", M: "#79473e" },
   { s: "#aa543c", t: "#e59a6b", f: "#ffe1ab", p: "#bd623f", M: "#a03d32" },
+  { s: "#a74a28", t: "#f29054", f: "#ffcd96", p: "#cd6835", M: "#873015" },
 ];
 
 const harry = [
@@ -246,8 +248,37 @@ const ginny = [
   ],
 ];
 
+// Ron's swept fringe, cowlick and freckles follow the second mockup.
+const ron = [
+  [
+    "...xhx..xx...", "..xxlhxxhhxx.", ".xhlhhhlalhx.", "xlahxhlhhxhxx",
+    ".hxxhlahxhlhx", "xhhlhxhhhlhxx", ".xlahxhlhhxhx", "xhxhhlhhxhlhx",
+    ".xhlhhxhhlhx.", "..xhxhlhhxxt.", "..txhhhxxht..", "...sxhxhxs...", ".....sss.....",
+  ],
+  [
+    "...xhx..xx...", "..xxlhxxhhxx.", ".xhlhhhlalhx.", "xlahxhlhhxhxx",
+    ".hxxhlahxhlhx", "xhhlhxhhhlhxx", ".xlahxhlhhxt.", "xhxhhlhhxtft.",
+    ".xhlhhxhsttx.", "..xhxhlxstf..", "...xhxhxst...", "....xxsst....", ".....sss.....",
+  ],
+  [
+    "...xhx..xx...", "..xxlhxxhhxx.", ".xhlhhhlalhx.", "xlahxhlhhxhxx",
+    ".hxxhlahxhlhx", "xhhlhxhhxttx.", ".xlahxxtfbbt.", "xhxhhtstfwE..",
+    ".xhlhttxfift.", "..xhxstpfpff.", "...xxsttfMM..", ".....stfft...", "......sst....",
+  ],
+  [
+    "...xhx..xx...", "..xxlhxxhhxx.", ".xhlhhhlalhx.", "xlahxhlhhxhxx",
+    ".hxxhlahxhlhx", "xhhlhxxttfhx.", ".xlahstbbftbx", "xhxhttwEftwE.",
+    ".xhttffiffti.", "..xsstpftpfp.", "...xstffMMft.", "....stffffs..", ".....sssts...",
+  ],
+  [
+    "...xhx..xx...", "..xxlhxxhhxx.", ".xhlhhhlalhx.", "xlahxhlhhxhxx",
+    ".hxxhlahxhlhx", "xhhlhxttfhhx.", ".xxtbbftbbhx.", ".xtwEftfEwtx.",
+    ".stfitftifts.", "..tpfftpfpt..", "...stfMMfts..", "....tfffft...", ".....stts....",
+  ],
+];
+
 export function head({ box }, kind, view, chin, blink, tilt = 0, speaking = false) {
-  const rows = [harry, tom, ginny][kind][view + 2];
+  const rows = [harry, tom, ginny, ron][kind][view + 2];
   const [x, y] = chin.map(Math.round);
   if (view === 1 && !tilt && kind === 1) {
     box("#15121b", [x - 1, y - 13], 6, 2);

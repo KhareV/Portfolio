@@ -1,5 +1,6 @@
 import { drawHarry, harryBrow } from "./harry.js";
 import { drawRiddle, browPose as riddleBrow } from "./riddle.js";
+import { drawRon } from "./ron.js";
 import { cast, eyePose, lipPose } from "./portraits.js";
 
 const ginnyEyes = {
@@ -62,6 +63,8 @@ export function createFaces({ S, R }) {
       drawHarry(paint, brow, lids, mouth);
     } else if (kind === 1) {
       drawRiddle(paint, brow, lids, mouth);
+    } else if (kind === 3) {
+      drawRon(paint, lids, mouth);
     } else {
       const eyes = ginnyEyes[lids];
       paint(38, 40, eyes.slice(0, 5), 2);

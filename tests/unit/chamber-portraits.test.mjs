@@ -7,6 +7,7 @@ const speakers = {
   0: ["gate", "rescue", "challenge", "comfort"],
   1: ["introduction", "bargain", "command", "panic"],
   2: ["confession"],
+  3: ["reunion"],
 };
 
 test("each line moves the eyes as well as the mouth", () => {
@@ -22,9 +23,9 @@ test("each line moves the eyes as well as the mouth", () => {
   }
 });
 
-test("Harry and Ginny close their lips between syllables and blink inside each line", () => {
+test("Harry, Ron and Ginny close their lips between syllables and blink inside each line", () => {
   const open = (pose) => pose === "open" || pose === "round" || pose === "shout";
-  const lengths = { gate: 2.85, rescue: 2.9, challenge: 3.4, confession: 2.6, comfort: 3.05 };
+  const lengths = { gate: 2.85, rescue: 2.9, challenge: 3.4, confession: 2.6, comfort: 3.05, reunion: 2.7 };
   for (const [line, length] of Object.entries(lengths)) {
     assert.ok(blinkTimes[line] > 0.2 && blinkTimes[line] < length - 0.2, line);
     // A painted mouth that never closes reads as a frozen gape.
@@ -48,10 +49,10 @@ const faces = createFaces({
 
 const pack = (hex) => Buffer.from(hex.slice(1) + "ff", "hex").readUInt32LE();
 
-test("all nine lines paint opaque frames using the speaker's palette", () => {
+test("all dialogue lines paint opaque frames using the speaker's palette", () => {
   for (const [kind, group] of Object.entries(speakers)) {
     const { base, background, palette } = cast[kind];
-    // Harry is resampled to 96px; Tom and Ginny are drawn on 48px.
+    // Harry and Ron are resampled to 96px; Tom and Ginny are drawn on 48px.
     assert.equal(96 % base.length, 0, "each portrait fills the 96px canvas in whole blocks");
     for (const row of base) {
       assert.equal(row.length, base.length);
@@ -86,10 +87,11 @@ const eyes = [
   [[48, 49, 8, 2], [66, 51, 7, 3]],
   [[40, 38, 20, 7], [62, 38, 10, 6]],
   [[38, 40, 20, 10], [62, 42, 12, 8]],
+  [[40, 44, 14, 5], [60, 44, 11, 5]],
 ];
 
 test("a blink closes both eyes even when mouth and effects are changing", () => {
-  const whites = [["M", "S", "Q"], ["u", "q"], ["w", "x", "y"]];
+  const whites = [["M", "S", "Q"], ["u", "q"], ["w", "x", "y"], ["a", "D"]];
   for (const [kind, pair] of eyes.entries()) {
     const light = whites[kind].map((c) => pack(cast[kind].palette[c]));
     for (const line of speakers[kind]) {
@@ -102,6 +104,31 @@ test("a blink closes both eyes even when mouth and effects are changing", () => 
       }
     }
   }
+});
+
+test("Ron holds his gaze through the reunion and shuts both eyes in the hug", () => {
+  const at = (t, box) => region(faces(3, "reunion", t).pixels, box);
+  const iris = pack(cast[3].palette.e);
+  for (const [x, y, w, h] of eyes[3]) {
+    // Look below the lash line so a raised lid can't stand in for a pupil.
+    const box = [x, y + 2, w, h - 2];
+    for (const t of [0.1, 0.6, 1, 1.4, 1.8, 2.1]) {
+      assert.ok(at(t, box).filter((pixel) => pixel === iris).length >= 4, `iris at ${t}`);
+    }
+    assert.deepEqual(at(1, box), at(2.1, box));
+    assert.deepEqual(at(2.4, box), at(blinkTimes.reunion, box));
+  }
+  const brow = [60, 39, 11, 5];
+  assert.deepEqual(at(0.1, brow), at(2.1, brow));
+  assert.notDeepEqual(at(2.1, brow), at(2.4, brow));
+});
+
+test("Ron closes his lips for both consonants in Blimey when he sees Ginny", () => {
+  const mouth = (t) => region(faces(3, "reunion", t).pixels, [49, 61, 15, 7]);
+  assert.equal(lipPose("reunion", 0.58), "pressed");
+  assert.deepEqual(mouth(0.58), mouth(0.82));
+  assert.notDeepEqual(mouth(0.58), mouth(0.71));
+  assert.notDeepEqual(mouth(0.82), mouth(0.95));
 });
 
 function pupilCenters(kind, line, age) {
@@ -147,8 +174,12 @@ test("Harry's head sits centred in the portrait frame", () => {
 test("Harry's poses only touch his eyes, brows and mouth", () => {
   const { base, background, palette } = cast[0];
   const colors = { ".": background, ...palette };
-  // The brows, the two eyes with their lids, and the lips with the jaw.
-  const moving = [[44, 40, 33, 9], [47, 46, 27, 9], [39, 70, 30, 17]];
+  // Keep the scar and both upper rims outside the brow and eyelid patches.
+  const moving = [
+    [44, 41, 13, 3], [67, 44, 8, 3],
+    [48, 47, 8, 6], [66, 50, 8, 5],
+    [39, 70, 30, 17],
+  ];
   const inside = (x, y) => moving.some(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h);
   const seen = new Set();
   for (const line of speakers[0]) {
@@ -218,6 +249,21 @@ test("Harry's irises slide the same way in both eyes", () => {
   assert.ok(checked > 0, "a glance appears in Harry's lines");
 });
 
+test("Harry keeps his eyes on Ginny and saves the small smile for the end", () => {
+  const brow = (line, t) => region(faces(0, line, t).pixels, [44, 40, 13, 5]);
+  for (let frame = 0; frame < 174; frame++) {
+    const age = frame / 60;
+    assert.ok(["down", "dip", "half", "closed"].includes(eyePose("rescue", age)));
+    assert.notEqual(lipPose("rescue", age), "smile");
+    if (age < 2.8) assert.notEqual(lipPose("comfort", age), "smile");
+  }
+  assert.deepEqual(brow("rescue", 0.2), brow("challenge", 0.2));
+  assert.notDeepEqual(brow("challenge", 0.2), brow("challenge", 1.8));
+  assert.notDeepEqual(brow("comfort", 2.9), brow("challenge", 1.8));
+  assert.equal(lipPose("comfort", 2.9), "smile");
+  assert.equal(eyePose("comfort", 2.9), "soft");
+});
+
 test("Harry's lips follow the syllables, his jaw drops on open vowels, and a seek restores him", () => {
   const lips = [53, 70, 14, 4], chin = [39, 75, 30, 10];
   const crop = (line, time, box) => region(faces(0, line, time).pixels, box).join();
@@ -239,13 +285,13 @@ test("Tom's brow, lips and chin move independently and reset on a seek", () => {
   const crop = (time, box) => region(faces(1, "introduction", time).pixels, box);
   const brow = [40, 33, 34, 5], lips = [49, 56, 16, 8], chin = [40, 64, 24, 10];
   const rest = faces(1, "introduction", 0).pixels.slice();
-  // He raises a brow at the end of the rounded vowel, before closing his lips.
+  // He raises a brow during the first vowel of “alive”, before his jaw rises.
   assert.notDeepEqual(crop(0.7, brow), crop(0.76, brow));
   assert.deepEqual(crop(0.7, lips), crop(0.76, lips));
   assert.deepEqual(crop(0.7, chin), crop(0.76, chin));
   assert.notDeepEqual(crop(0, chin), crop(0.7, chin));
-  assert.deepEqual(crop(0, chin), crop(0.8, chin));
-  assert.notDeepEqual(crop(0, lips), crop(3.5, lips));
+  assert.deepEqual(crop(0, chin), crop(0.85, chin));
+  assert.notDeepEqual(crop(0, lips), crop(3.7, lips));
   assert.deepEqual(faces(1, "introduction", 0).pixels, rest);
 });
 
