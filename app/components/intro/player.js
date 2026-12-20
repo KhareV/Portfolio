@@ -1,7 +1,9 @@
 import { images, meshes, sound } from "./assets";
 import { release, impact, drop, pickup } from "./pathSnakes";
 import { wandSound } from "./wand";
-import { createStory } from "./story";
+import { createStory, pullback, storyEnd } from "./story";
+
+const playbackEnd = pullback + 25;
 
 export async function mountChamber(root, page, signal, onReveal, onComplete) {
   const nodes = new Map(Array.from(root.querySelectorAll("[id]"), (node) => [node.id, node]));
@@ -195,7 +197,7 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
   let lastLevel;
   function masterLevel(t) {
     // Follow the final LCD zoom in both directions. Smooth over wheel jumps.
-    const level = silent || document.hidden ? 0 : volume * (1 - S(t, 144, 155));
+    const level = silent || document.hidden ? 0 : volume * (1 - S(t, playbackEnd - 11, playbackEnd));
     if (level === lastLevel) return;
     lastLevel = level;
     master.gain.setTargetAtTime(level, Ctx.currentTime, silent || document.hidden ? 0.035 : 0.16);
@@ -632,8 +634,7 @@ void main(){
       gl.uniform1f(uni.power, power);
       gl.uniform1f(uni.live, live);
       gl.uniform1f(uni.shine, 1 - open);
-      // Upload only changed LCD frames. The startup card and the final
-      // rescue frame stay still while the camera moves around the console.
+      // Include the last few strides as the console recedes, then hold the LCD.
       if (prev !== lastPanel) {
         lastPanel = prev;
         gl.activeTexture(gl.TEXTURE1);
@@ -799,7 +800,7 @@ void main(){
       t = passage.advance(t, dt);
       if (passage.active) goal = t;
     }
-    if (t >= 155) {
+    if (t >= playbackEnd) {
       ready = false;
       onComplete();
       return;
@@ -821,9 +822,8 @@ void main(){
     if ((position === 0) !== (t === 0)) root.toggleAttribute("data-advanced", t > 0);
     score(t, position);
     position = t;
-    const inside = t >= 20 && t <= 130,
-      enter = t > 138;
-    const gt = clamp(t, 20, 130);
+    const inside = t >= 20 && t <= pullback;
+    const gt = clamp(t, 20, storyEnd);
     if (prev !== gt || patrolInView()) {
       if (prev < 36 && gt >= 36) game.setAttribute("aria-label", "Harry Potter and the Basilisk");
       const remaining = passage.active?.age === null ? passage.snakes.length - passage.active.index : 0;
@@ -847,6 +847,9 @@ void main(){
     // surround static and leave WebGL idle until the camera pulls back.
     if (inside && inStory) return;
     inStory = inside;
+    // The console animation has its own 25-second outro keyed from 130.
+    if (t > 130) t = 130 + max(0, t - pullback);
+    const enter = t > 138;
     const open = S(t, 14.6, 20) * S(t, 136.9, 130);
     const end = S(t, 146.6, 155);
     // Match the shell fade in both renderers. Only the LCD wordmark
@@ -919,13 +922,13 @@ void main(){
   function jump(t) {
     playing = false;
     if (abs(t - position) > 6) hush();
-    goal = clamp(t, 0, 155);
+    goal = clamp(t, 0, playbackEnd);
     show(goal);
     if (goal < 5.1) wake();
   }
   function play(t = position) {
     if (!ready) return;
-    if (t >= 155) t = 0;
+    if (t >= playbackEnd) t = 0;
     hush();
     goal = t;
     show(t);
@@ -952,7 +955,7 @@ void main(){
       playFrom = position;
       start = now;
     } else if (playing) {
-      let t = clamp(playFrom + (now - start) * 0.001, playFrom, 155);
+      let t = clamp(playFrom + (now - start) * 0.001, playFrom, playbackEnd);
       show(t, elapsed);
       goal = position;
       if (!ready) return;
@@ -1001,7 +1004,7 @@ void main(){
     // Ignore tiny reverse bounces at the end of a trackpad gesture.
     if (!started && goal === 20 && delta < 0 && delta > -0.075) return;
     if (!raf) last = performance.now();
-    goal = clamp(goal + delta, 0, started ? 155 : 20);
+    goal = clamp(goal + delta, 0, started ? playbackEnd : 20);
     // Keep a single large wheel flick from skipping the gate dialogue.
     if (!step && position >= 20 && position < 36 && delta > 0) goal = min(goal, 37);
     // Once the power comes on, finish the push into the LCD. Consume any

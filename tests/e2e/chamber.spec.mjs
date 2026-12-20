@@ -19,6 +19,7 @@ async function clearPath(page) {
   }
   // Seek from the end of the passage to the portfolio transition.
   for (let i = 0; i < 10; i++) await page.keyboard.press("PageDown");
+  await page.keyboard.press("ArrowRight"); // Five seconds for the reunion.
 }
 
 const watchIntroAssets = (page) => {
@@ -535,6 +536,29 @@ test("all three patrols block the gate, blink on impact and drop loot before the
   expect(await count(dust, [50, 35, 40, 29])).toBeGreaterThan(0);
   await page.clock.fastForward(660);
   expect(await count(dust, [0, 0, 240, 104])).toBe(0);
+
+  // The siblings meet at the threshold only after Harry comforts Ginny.
+  const jumper = [153, 32, 27], portrait = page.locator("#chamber-face");
+  await page.clock.fastForward(8000); // 125.8
+  expect(await count(jumper)).toBe(0);
+  await page.clock.fastForward(2000); // 127.8, Ron runs in from the right
+  await expect(portrait).toBeHidden();
+  expect(await count(jumper, [171, 38, 36, 48])).toBeGreaterThan(10);
+  await page.clock.fastForward(1200); // 129.0, Ron speaks
+  await expect(portrait).toBeVisible();
+  expect(await portrait.evaluate((canvas) =>
+    Array.from(canvas.getContext("2d").getImageData(0, 0, 1, 1).data),
+  )).toEqual([43, 68, 139, 255]);
+  expect(await count(jumper, [133, 45, 20, 40])).toBeGreaterThan(10);
+  await page.clock.fastForward(2700); // 131.7, hug
+  await expect(portrait).toBeHidden();
+  expect(await count(jumper, [122, 50, 13, 23])).toBeGreaterThan(5);
+  await page.clock.fastForward(3300); // 135, all three at the exit
+  expect(await count(jumper, [128, 72, 20, 43])).toBeGreaterThan(10);
+  await page.clock.fastForward(1100); // The walk continues as the camera pulls back.
+  expect(await count(jumper, [127, 107, 20, 34])).toBeGreaterThan(10);
+  await page.clock.fastForward(3700);
+  expect(await count(jumper)).toBe(0);
   expect(errors).toEqual([]);
 });
 
