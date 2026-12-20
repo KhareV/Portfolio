@@ -18,7 +18,7 @@ async function clearPath(page) {
     await page.keyboard.press("PageDown");
   }
   // Seek from the end of the passage to the portfolio transition.
-  for (let i = 0; i < 10; i++) await page.keyboard.press("PageDown");
+  for (let i = 0; i < 15; i++) await page.keyboard.press("PageDown");
   await page.keyboard.press("ArrowRight"); // Five seconds for the reunion.
 }
 
@@ -490,7 +490,26 @@ test("all three patrols block the gate, blink on impact and drop loot before the
     return Math.max(...xs) - Math.min(...xs);
   });
   const level = () => count([255, 177, 33], [228, 28, 5, 46]);
-  await page.clock.fastForward(45660); // 32.22 to 77.88
+  // Riddle’s explanation stays up for all three portrait performances.
+  await page.clock.fastForward(34000); // 66.22
+  const inkRows = () => Promise.all([95, 105, 115, 125, 135].map((y) =>
+    count([255, 250, 240], [51, y, 176, 9]),
+  ));
+  expect(await count([255, 213, 130], [51, 83, 100, 9])).toBeGreaterThan(50);
+  const paragraph = await inkRows();
+  expect(Math.min(...paragraph)).toBeGreaterThan(50);
+  await page.clock.fastForward(3400); // 69.62, formerly a gap between boxes
+  expect(await inkRows()).toEqual(paragraph);
+  await page.clock.fastForward(4500); // 74.12, final sentence
+  expect(await inkRows()).toEqual(paragraph);
+
+  // The second row of the anagram appears only after Tom says his name.
+  await page.clock.fastForward(19130); // 93.25
+  const answer = [51, 136, 170, 9], ink = [255, 250, 240];
+  expect(await count(ink, answer)).toBe(0);
+  await page.clock.fastForward(1100);
+  expect(await count(ink, answer)).toBeGreaterThan(50);
+  await page.clock.fastForward(23530); // 117.88, scene time 77.88
   const small = await chargeWidth();
   expect(small).toBeGreaterThan(0);
   expect(await level()).toBeLessThan(22);
@@ -539,7 +558,7 @@ test("all three patrols block the gate, blink on impact and drop loot before the
 
   // The siblings meet at the threshold only after Harry comforts Ginny.
   const jumper = [153, 32, 27], portrait = page.locator("#chamber-face");
-  await page.clock.fastForward(8000); // 125.8
+  await page.clock.fastForward(18000); // scene time 125.8
   expect(await count(jumper)).toBe(0);
   await page.clock.fastForward(2000); // 127.8, Ron runs in from the right
   await expect(portrait).toBeHidden();

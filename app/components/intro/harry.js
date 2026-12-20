@@ -169,6 +169,12 @@ const mouths = {
 // Hold his concern through the blink. The change of focus in the
 // challenge comes before he addresses Tom directly.
 const expressions = {
+  remember: [[0, "lift"], [0.58, "steady"], [1.4, "worry"]],
+  why: [[0, "knit"], [1.32, "lift"], [2.45, "knit"]],
+  realise: [[0, "knit"], [0.92, "steady"], [2.1, "lift"]],
+  parents: [[0, "lift"], [0.64, "worry"], [1.8, "knit"]],
+  mother: [[0, "worry"], [1.3, "knit"]],
+  understand: [[0, "lift"], [1.13, "gentle"]],
   gate: [[0, "steady"], [0.2, "lift"], [1.05, "steady"], [1.65, "knit"]],
   rescue: [[0, "worry"], [2.54, "gentle"]],
   challenge: [[0, "worry"], [0.96, "lift"], [1.3, "knit"]],
