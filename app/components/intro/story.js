@@ -615,40 +615,6 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       y: "#ffc453",
       a: "#641c24",
     };
-    // One LCD pixel per cell. The face and the meter float on the scene.
-    const portrait = [
-      ".......iiiiiii...ii...",
-      ".....iiihhhhhhiiihiii.",
-      "...iiihhHhhhhhhhhhhi..",
-      "..iihhHHHHhhhhhHhhhii.",
-      ".iihhHHhhhhhhhhhhhhhi.",
-      ".ihhHHhhhhhhshtlhhhhi.",
-      "iihHhhhhhhhtlhllshhhii",
-      "ihhhhhhhihiLsrtLLshi..",
-      "ihhhhhhiitshLrrlLthii.",
-      "ihhhhhiitmmmtLlmmiih..",
-      ".ihhhiitiiiiittiiiit..",
-      ".ihttiitLwwiitiiwwLi..",
-      ".ihlssitLwgitltigwli..",
-      "..itsmitlsgtllttglti..",
-      "...immstiiitllstiiit..",
-      "....iitsslllsstllst...",
-      "......itsslllllllt....",
-      ".....iittssstttlsi....",
-      "....iaaymtsslllsi.....",
-      "...iaaryymttssmi......",
-      "..iiaaaaryimmii.......",
-      ".....iiiiii...........",
-    ];
-    const face = {
-      i: "#100c15", h: "#201b29", H: "#393041", m: "#693637",
-      t: "#a65740", s: "#de8859", l: "#ffc38b", L: "#ffe1ae",
-      w: "#fffae0", g: "#206050", r: "#af3226", a: "#691a24", y: "#eb9b41",
-    };
-    const sick = { ...face, m: "#394324", t: "#607533", s: "#9cb940", l: "#c9e565", L: "#e8f69a" };
-    A.faces = [face, sick].flatMap((tones) => [tones, { ...tones, w: tones.t, g: tones.m }]).map((palette) =>
-      layer(22, 22, () => stamp(0, 0, portrait, palette)),
-    );
     A.spells = [0, 1].map((fire) =>
       layer(43, 21, () => {
         jewel(0, 0, 21, 21);
@@ -750,29 +716,30 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
         }
       }),
     );
-    // Each charge has a pale keyline and a one-pixel cast shadow.
+    // The white tip and rim share a one-pixel shadow down and to the right.
     const charge = [
-      ".............ii..",
-      "............iwwi.",
-      "...........iwhhwi",
-      "..........iwhhrwi",
-      ".........iwhhrdwi",
-      "....ii...iwhrrwi.",
-      "...iwwi.iwhrrdwi.",
-      "..iwhhwiwhrrdwi..",
-      "..iwhrwhhrrdwi...",
-      ".iwhrrhhrrdwi....",
-      ".iwrdrrrrdwi.....",
-      "iwrwwdrrdwi......",
-      "iwwiiwddwi.......",
-      "iwi..iwwi........",
-      ".i....ii.........",
+      "...........www..",
+      "...........wrrw.",
+      "..........wwrrrw",
+      "..........wrdrrw",
+      ".....ww..wwdrrrw",
+      "....wwrw.wdrrrww",
+      "....wrrrwwdrrww.",
+      "...wwdrrrrrrrw..",
+      "...wdrrrrrrrww..",
+      "..wwrrrrrrrww...",
+      "..wrrwwrrrww....",
+      ".wwrww.wrrw.....",
+      ".wwww..www......",
+      ".www....w.......",
+      "www.............",
+      "ww..............",
     ];
-    const full = { i: "#180f19", w: "#fff1cf", h: "#f66e37", r: "#ca3922", d: "#85202a" };
-    const empty = { i: "#110f19", w: "#d3c7b3", h: "#615356", r: "#332831", d: "#231b29" };
+    const full = { w: "#fffdf5", r: "#e9602e", d: "#ad311a" };
+    const empty = { w: "#d3c7b3", r: "#332831", d: "#231b29" };
     A.health = [empty, full].map((palette) =>
-      layer(17, 16, () => {
-        stamp(0, 1, charge, { i: full.i, w: full.i });
+      layer(17, 17, () => {
+        stamp(1, 1, charge, { w: "#090808", r: "#090808", d: "#090808" });
         stamp(0, 0, charge, palette);
       }),
     );
@@ -800,15 +767,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     bossSpark(x, y, radius, fire);
   }
   function hud(boss, hp, q, fire = true) {
-    const blink = +(T % 4.7 < 0.105 || coughAt(nearEvent(wounds, T)) > 0.5);
-    sprite(A.faces[blink], 1, 0);
-    if (sickness) {
-      c.save();
-      c.globalAlpha *= sickness;
-      sprite(A.faces[2 + blink], 1, 0);
-      c.restore();
-    }
-    for (let i = 0; i < maxHealth; i++) sprite(A.health[+(i < hp)], 21 + i * 14, 3);
+    for (let i = 0; i < maxHealth; i++) sprite(A.health[+(i < hp)], 22 + i * 14, 3);
     sprite(A.spells[+fire], 195, 1);
     if (passage.active?.age === null) {
       jewel(53, 138, 134, 18);
@@ -2482,6 +2441,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
   const amber = ["#ffab16", "#fffbb9", "#f3731e", "#f8da49"],
     acid = ["#487823", "#8cb43e", "#334621"];
   const hazards = rockfall({ c, layer, at, dot, rect, queue, shadowAt, S, R });
+  const avatar = { opacity: 0, sickness: 0 };
   function render(t) {
     T = t;
     sickness = pulse(nearEvent(wounds, t), 0, 0.085, 1.74, 2.65);
@@ -2611,10 +2571,13 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       c.globalAlpha = 1;
     }
     const saying = words.find(([a, b]) => t >= a && t < b);
+    avatar.opacity = 0;
+    avatar.sickness = sickness;
     if (saying) speech(saying);
     // Keep the score strip out of the pauses between dialogue portraits.
     else if (t < 46.8 || (t > 71.7 && t < 114.7)) {
       c.globalAlpha = (1 - shade) * S(t, 46.8, 46.25) + S(t, 71.7, 72.15) * S(t, 114.7, 114.2);
+      avatar.opacity = c.globalAlpha;
       hud(t >= 72.1 && t < 113.6 ? 1 - power : -1, state.stamina, q, fire);
       c.globalAlpha = 1;
     }
@@ -2756,5 +2719,5 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
   planSound();
   // Only the timing of each line leaves the story, for the music duck.
   const lines = words.map(([start, end]) => [start, end]);
-  return { render, passage, cues, speech: lines, probe: { camera, coil, action, events, hero: (t) => path(route, t) } };
+  return { render, avatar, passage, cues, speech: lines, probe: { camera, coil, action, events, hero: (t) => path(route, t) } };
 }

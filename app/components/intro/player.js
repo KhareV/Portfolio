@@ -8,6 +8,7 @@ export async function mountChamber(root, page, signal, onReveal, onComplete) {
   const $ = (id) => nodes.get(id);
   const game = $("game"),
     ctx = game.getContext("2d", { alpha: false }),
+    hudAvatar = $("chamber-avatar"),
     face = $("chamber-face");
   const { PI, cos, sin, abs, round, min, max } = Math;
   const clamp = (x, a = 0, b = 1) => max(a, min(b, x)),
@@ -833,6 +834,8 @@ void main(){
           : "Harry Potter and the Basilisk");
       }
       const speaking = gt > 20 && render(gt);
+      css(hudAvatar, "opacity", String(gt > 20 ? avatar.opacity : 0));
+      css(hudAvatar, "filter", avatar.sickness ? `hue-rotate(${avatar.sickness * 60}deg)` : "none");
       if (face.hidden === speaking) face.hidden = !speaking;
       if (prev < 20.72 || gt < 20.72) {
         title.hidden = gt >= 20.72;
@@ -1080,7 +1083,7 @@ void main(){
     return createStory(ctx, A, make, { clamp, S, u, mix, R, smooth }, face);
   });
   const device = hardware();
-  const [{ render, passage, cues }] = await Promise.all([story, device]);
+  const [{ render, avatar, passage, cues }] = await Promise.all([story, device]);
   signal.throwIfAborted();
   if (root.inert) return;
   resizeStage();

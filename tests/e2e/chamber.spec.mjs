@@ -422,10 +422,11 @@ test("all three patrols block the gate, blink on impact and drop loot before the
   expect(await game.evaluate((canvas) => canvas.getContext("2d").imageSmoothingEnabled)).toBe(false);
   const snakeOutline = [10, 17, 25];
   const stone = [77, 83, 75];
-  const bolts = [202, 57, 34];
+  const bolts = [233, 96, 46];
   const first = [140, 24, 65, 63];
   await page.clock.fastForward(5900);
-  const full = await count(bolts);
+  const health = [22, 3, 143, 17];
+  const full = await count(bolts, health);
   expect(full).toBeGreaterThan(100);
   const headPixels = () => game.evaluate((canvas, first) => {
     const pixels = canvas.getContext("2d").getImageData(...first).data;
@@ -475,7 +476,7 @@ test("all three patrols block the gate, blink on impact and drop loot before the
   await page.keyboard.press("x");
   await page.clock.fastForward(1620);
   expect(await count(snakeOutline)).toBe(0);
-  expect(await count(bolts)).toBe(full);
+  expect(await count(bolts, health)).toBe(full);
   await expect(game).toHaveAccessibleName("Collected the coin.");
   await page.keyboard.press("Space");
   // Measure the orbit at the wand, independently of the orange gauge column.
@@ -504,17 +505,19 @@ test("all three patrols block the gate, blink on impact and drop loot before the
   await page.clock.fastForward(350);
   expect(await count(stone, air)).toBe(0);
   expect(await count(stone, floor)).toBeGreaterThan(5);
-  const sickFace = [156, 185, 64], sickRobe = [15, 34, 23];
+  const avatar = page.locator("#chamber-avatar");
+  const sickRobe = [15, 34, 23];
   await page.clock.fastForward(10400); // 91.25, just before the first direct hit
-  expect(await count(sickFace)).toBe(0);
+  await expect(avatar).toHaveCSS("filter", "none");
   await page.clock.fastForward(470);
-  expect(await count(sickFace, [0, 0, 23, 22])).toBeGreaterThan(15);
+  await expect(avatar).toHaveCSS("opacity", "1");
+  await expect(avatar).toHaveCSS("filter", "hue-rotate(60deg)");
   expect(await count(sickRobe)).toBeGreaterThan(30);
   await page.clock.fastForward(2280);
-  expect(await count(sickFace)).toBe(0);
+  await expect(avatar).toHaveCSS("filter", "none");
   expect(await count(sickRobe)).toBe(0);
   expect(await count(stone)).toBe(0);
-  expect(await count(bolts)).toBeLessThan(full);
+  expect(await count(bolts, health)).toBeLessThan(full);
   await page.clock.fastForward(7750);
   expect(await count(sickRobe)).toBeGreaterThan(30);
   await page.clock.fastForward(2350);

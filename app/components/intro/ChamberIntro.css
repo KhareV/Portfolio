@@ -110,6 +110,18 @@ html[data-intro="play"] .chamber {
   & #game {
     image-rendering: pixelated;
   }
+  /* Keep the supplied image out of the low-resolution game canvas. */
+  & #chamber-avatar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(100% * 22 / 240);
+    aspect-ratio: 1;
+    pointer-events: none;
+    opacity: 0;
+    background: url("/chamber/hudHarry.webp") center / contain no-repeat;
+    image-rendering: auto;
+  }
   /* The dialogue portrait at three times its density, over its 32px slot
      at (14, 115) on the 240x160 screen. */
   & #chamber-face {
