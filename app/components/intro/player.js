@@ -1,9 +1,9 @@
 import { images, meshes, sound } from "./assets";
 import { release, impact, drop, pickup } from "./pathSnakes";
 import { wandSound } from "./wand";
-import { createStory, pullback, storyEnd } from "./story";
+import { createStory, pullbackTime, endTime } from "./story";
 
-const playbackEnd = pullback + 25;
+const playbackEnd = pullbackTime + 25;
 
 export async function mountChamber(root, page, signal, onReveal, onComplete) {
   const nodes = new Map(Array.from(root.querySelectorAll("[id]"), (node) => [node.id, node]));
@@ -822,8 +822,8 @@ void main(){
     if ((position === 0) !== (t === 0)) root.toggleAttribute("data-advanced", t > 0);
     score(t, position);
     position = t;
-    const inside = t >= 20 && t <= pullback;
-    const gt = clamp(t, 20, storyEnd);
+    const inside = t >= 20 && t <= pullbackTime;
+    const gt = clamp(t, 20, endTime);
     if (prev !== gt || patrolInView()) {
       if (prev < 36 && gt >= 36) game.setAttribute("aria-label", "Harry Potter and the Basilisk");
       const remaining = passage.active?.age === null ? passage.snakes.length - passage.active.index : 0;
@@ -848,7 +848,7 @@ void main(){
     if (inside && inStory) return;
     inStory = inside;
     // The console animation has its own 25-second outro keyed from 130.
-    if (t > 130) t = 130 + max(0, t - pullback);
+    if (t > 130) t = 130 + max(0, t - pullbackTime);
     const enter = t > 138;
     const open = S(t, 14.6, 20) * S(t, 136.9, 130);
     const end = S(t, 146.6, 155);

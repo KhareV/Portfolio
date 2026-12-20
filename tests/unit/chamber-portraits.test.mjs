@@ -2,31 +2,59 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { blinkTimes, cast, eyePose, lipPose, voiced } from "../../app/components/intro/portraits.js";
 import { createFaces } from "../../app/components/intro/sharpFaces.js";
+import { dialogue, playbackTime, sceneTime } from "../../app/components/intro/dialogue.js";
 
-const speakers = {
-  0: ["gate", "rescue", "challenge", "comfort"],
-  1: ["introduction", "bargain", "command", "panic"],
-  2: ["confession"],
-  3: ["reunion"],
-};
+const performances = dialogue.flatMap(({ speaker, end, cues }) =>
+  cues.map(([start, key], i) => ({ start, end: cues[i + 1]?.[0] ?? end, speaker, key })),
+);
+const speakers = cast.map((_, kind) =>
+  performances.filter(({ speaker }) => speaker === kind).map(({ key }) => key),
+);
+
+test("dialogue stays ordered and playback seeks preserve the fight and walk home", () => {
+  const keys = new Set();
+  let last = 0;
+  for (const { start, end, speaker, rows, cues } of dialogue) {
+    assert.ok(start >= last && end > start && cast[speaker]);
+    assert.ok(rows.length <= 5 && rows.length > 0 && rows.every(Boolean));
+    assert.equal(cues[0][0], start);
+    last = end;
+  }
+  for (const { start, end, key } of performances) {
+    assert.ok(!keys.has(key), key);
+    assert.ok(blinkTimes[key] > 0 && blinkTimes[key] < end - start, key);
+    keys.add(key);
+  }
+  for (let frame = 0; frame <= 140 * 60; frame++) {
+    const t = frame / 60;
+    assert.ok(Math.abs(sceneTime(playbackTime(t)) - t) < 1e-9);
+  }
+  assert.equal(sceneTime(117.88), 77.88);
+  assert.equal(sceneTime(185), 135);
+});
 
 test("each line moves the eyes as well as the mouth", () => {
-  for (const line of Object.values(speakers).flat()) {
+  for (const { start, end, key: line } of performances) {
     const eyes = new Set(), mouths = new Set();
-    for (let frame = 0; frame < 150; frame++) {
+    for (let frame = 0; frame < (end - start) * 60; frame++) {
       eyes.add(eyePose(line, frame / 60));
       mouths.add(lipPose(line, frame / 60));
     }
     assert.ok(eyes.has("closed") && eyes.has("half"), `${line} blinks`);
     assert.ok(eyes.size >= 4, `${line} only shows ${[...eyes]}`);
     assert.ok(mouths.size >= 3, line);
+    for (const pose of mouths) {
+      assert.ok(voiced(pose) || ["still", "pressed", "breath", "tense", "smirk", "smile"].includes(pose),
+        `Unknown mouth pose ${pose} in ${line}`);
+    }
   }
 });
 
 test("Harry, Ron and Ginny close their lips between syllables and blink inside each line", () => {
   const open = (pose) => pose === "open" || pose === "round" || pose === "shout";
-  const lengths = { gate: 2.85, rescue: 2.9, challenge: 3.4, confession: 2.6, comfort: 3.05, reunion: 2.7 };
-  for (const [line, length] of Object.entries(lengths)) {
+  for (const { start, end, speaker: kind, key: line } of performances) {
+    if (kind === 1) continue;
+    const length = end - start;
     assert.ok(blinkTimes[line] > 0.2 && blinkTimes[line] < length - 0.2, line);
     // A painted mouth that never closes reads as a frozen gape.
     let since = 0, previous = "still", flaps = 0;

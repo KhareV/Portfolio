@@ -1,3 +1,4 @@
+import { dialogue, playbackTime, sceneTime } from "./dialogue.js";
 import { lipPose, blinkTimes, voiced } from "./portraits.js";
 import { createFaces } from "./sharpFaces.js";
 import { pathSnakes, drawPatrol, release, impact } from "./pathSnakes.js";
@@ -7,8 +8,9 @@ import { basiliskHead, enamel, hingeColumn, skinMap } from "./basilisk.js";
 import { airHalfTime, characterFrames, figureScale, jumpHeight, leapHalfTime, stepDistance } from "./fightCast.js";
 
 // Keep the LCD alive while the console pulls back from the doorway.
-export const pullback = 135, storyEnd = 139.8;
-const call = 128.12, plant = 128.48, embrace = 130, releaseHug = 131.65, leave = 132.54;
+const pullback = 135, storyEnd = 139.8;
+export const pullbackTime = playbackTime(pullback), endTime = playbackTime(storyEnd);
+const plant = 128.48, embrace = 130, releaseHug = 131.65, leave = 132.54;
 
 // Procedural pixel art, motion tracks and audio cues from Chamber Encore.
 // All scene state is scoped to one playback and released with the intro.
@@ -81,8 +83,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
   // Measurements and playback share immutable poses, including the wand tip.
   const frameFor = characterFrames(make);
   function drawActor([x, y], kind, view, flip, mode, frame, alpha, measure) {
-    const speaking = view >= 0 && words.some(([start, end, speaker, , , delivery]) =>
-      speaker === kind && T >= start && T < end && voiced(lipPose(delivery, T - start)));
+    const speaking = view >= 0 && saying?.speaker === kind && voiced(lipPose(delivery, speechAge));
     const { source, tip } = frameFor(kind, view, mode, frame, speaking);
     if (!measure)
       at(x, y, () => {
@@ -131,8 +132,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     } else if (mode === "cast") frame = round(aim * 7);
     else if (mode === "reach") frame = clamp(round(bend * 8), 1, 6);
     else {
-      const line = words.find(([a, b, speaker]) => speaker === kind && T >= a && T < b);
-      const blink = line ? abs(T - line[0] - blinkTimes[line[5]]) < 0.05 : abs(((T + kind) % 3.83) - 1.6) < 0.055;
+      const blink = saying?.speaker === kind ? abs(speechAge - blinkTimes[delivery]) < 0.05 : abs(((T + kind) % 3.83) - 1.6) < 0.055;
       frame = Number(sin(3.2 * T + kind) > 0.35) + 2 * Number(blink);
     }
     return drawActor([x, y], kind, view, flip, mode, frame, alpha, measure);
@@ -902,18 +902,6 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       [pullback, 17, 134],
       [storyEnd, 17, 235],
     ];
-  const words = [
-    [37.6, 40.45, 0, "Parseltongue...", "Open... Open!", "gate"],
-    [46.8, 49.7, 0, "Ginny! Ginny!", "Please don’t be dead!", "rescue"],
-    [50.45, 54.3, 1, "She’s still alive, Harry.", "But only just.", "introduction"],
-    [55, 58.4, 0, "Tom... Tom Riddle?", "What have you done to her?", "challenge"],
-    [59, 62.3, 1, "She trusted my diary.", "I fed on her fears.", "bargain"],
-    [62.6, 65.8, 1, "Speak to me, Slytherin,", "greatest of the four!", "command"],
-    [114.7, 117.2, 1, "No! I won’t go back!", "Not into the diary!", "panic"],
-    [120.7, 123.3, 2, "Harry... it was me!", "I didn’t mean to!", "confession"],
-    [123.6, 126.65, 0, "It’s all right. He’s gone.", "Come on. Let’s find Ron.", "comfort"],
-    [call, call + 2.7, 3, "Ginny! Blimey...", "You’re alive!", "reunion"],
-  ];
   // Hermite splines round moving corners without adding a pause at every marker.
   const tracks = new Map();
   function raw(track, t, i) {
@@ -1008,7 +996,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     }
     if (!moving || prep || kneel > 0.18) dir = aim;
     // Keep a speaking face visible as the actor settles after a turn.
-    if (!moving && t > 45 && words.some(([a, b, k]) => t >= a && t < b && kind === k))
+    if (!moving && t > 45 && saying?.speaker === kind)
       dir = aimAt[0] < p[0] ? PI * 0.75 : PI * 0.25;
 
     let pose = "idle";
@@ -1875,7 +1863,7 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     "!": [1, 1, 1, 1, 1, 0, 1],
     "?": [14, 17, 1, 2, 4, 0, 4],
   };
-  function lettering(str, y, tone, left = 51, weight = 2) {
+  function lettering(str, y, tone, left = 51, weight = 2, italic = false) {
     for (let shade of [1, 0]) {
       let x = left;
       for (let ch of str) {
@@ -1885,10 +1873,13 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
           continue;
         }
         const w = 32 - Math.clz32(max(...rows));
-        for (let j = 0; j < rows.length; j++)
+        for (let j = 0; j < rows.length; j++) {
+          // Slant the bitmap in whole pixels, keeping the baseline fixed.
+          const offset = italic ? round((6 - j) / 3) : 0;
           for (let i = 0; i < w; i++)
             if (rows[j] & (1 << (w - 1 - i)))
-              rect(x + i + shade, y + j + shade, weight, 1, shade ? "#060712" : tone);
+              rect(x + offset + i + shade, y + j + shade, weight, 1, shade ? "#060712" : tone);
+        }
         x += w + weight + (w === 1 ? 1 : 0);
       }
     }
@@ -1903,38 +1894,46 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     }
   }
 
-  function paintSpeech(k, str, sub) {
-    box(8, 107, 224, 49, "#0b0a13cf");
-    for (let j = 110; j < 153; j++)
+  function paintSpeech(speaker, rows, extra, faceY) {
+    box(8, 107 - extra, 224, 49 + extra, "#0b0a13cf");
+    for (let j = 110 - extra; j < 153; j++)
       for (let i = 12 + (j % 2); i < 228; i += 2) dot(i, j, "#958ca538");
     // The GBA dialogue frame: a two-pixel checker that runs from pale
     // stone at the top left to old gold at the bottom right.
-    for (let y = 113; y < 149; y++)
+    for (let y = faceY - 2; y < faceY + 34; y++)
       for (let x = 12; x < 48; x++) {
-        if (x > 13 && x < 46 && y > 114 && y < 147) continue;
-        const k = (x - 12 + y - 113) / 70;
+        if (x > 13 && x < 46 && y >= faceY && y < faceY + 32) continue;
+        const k = (x - 12 + y - (faceY - 2)) / 70;
         const light = k < 0.5 ? "#e3ddd2" : k < 0.72 ? "#cdbd8e" : "#b8973f";
         dot(x, y, (x + y) % 2 ? "#0d0907" : light);
       }
-    lettering(["Harry", "Tom Riddle", "Ginny", "Ron"][k], 113, "#ffd582");
-    lettering(str, 125, "#fffaf0");
-    if (sub) lettering(sub, 136, "#fffaf0");
+    lettering(["Harry", "Tom Riddle", "Ginny", "Ron"][speaker], 113 - extra, "#ffd582");
+    rows.forEach((row, index) => {
+      const direction = delivery === "gate" && index === 0;
+      lettering(row, 125 - extra + index * (extra ? 10 : 11), "#fffaf0", 51, 2, direction);
+    });
   }
 
-  function speech([start, , k, str, sub, delivery]) {
-    if (!A.dialog.has(str))
-      A.dialog.set(
-        str,
-        layer(240, 160, () => paintSpeech(k, str, sub)),
-      );
-    sprite(A.dialog.get(str), 0, 0);
+  function speech({ speaker, rows }) {
+    // Keep the bottom edge fixed and centre both portrait layers in the taller pages.
+    const extra = max(0, rows.length - 2) * 10;
+    const faceY = 115 - extra / 2;
+    const hideAnswer = delivery === "name" && speechAge < 1.75;
+    const key = hideAnswer ? "nameOnly" : rows;
+    if (!A.dialog.has(key))
+      A.dialog.set(key, layer(240, 160, () => paintSpeech(speaker, hideAnswer ? rows.slice(0, 1) : rows, extra, faceY)));
+    sprite(A.dialog.get(key), 0, 0);
+    if (face.style) {
+      const top = (100 * faceY) / 160 + "%";
+      if (face.style.top !== top) face.style.top = top;
+    }
     // Share one frame between the overlay and the 32px in-game copy.
-    const frame = portrait(k, delivery, T - start);
+    const frame = portrait(speaker, delivery, speechAge);
     if (faceKey !== frame.key) {
       faceContext.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels.buffer), 96, 96), 0, 0);
       faceKey = frame.key;
     }
-    sprite(face, 14, 115, 32, 32);
+    sprite(face, 14, faceY, 32, 32);
     if (floor(T * 3) % 2) poly("#fbe9bc", 219, 147, 225, 147, 222, 150);
   }
   function prop(id, x, y, flip = 0, alpha = 1) {
@@ -2563,7 +2562,15 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
     acid = ["#487823", "#8cb43e", "#334621"];
   const hazards = rockfall({ c, layer, at, dot, rect, queue, shadowAt, S, R });
   const avatar = { opacity: 0, sickness: 0 };
-  function render(t) {
+  let saying, delivery, speechAge;
+  function render(time) {
+    const t = sceneTime(time);
+    saying = dialogue.find(({ start, end }) => time >= start && time < end);
+    if (saying) {
+      const cue = saying.cues.findLast(([start]) => start <= time);
+      delivery = cue[1];
+      speechAge = time - cue[0];
+    }
     T = t;
     sickness = pulse(nearEvent(wounds, t), 0, 0.085, 1.74, 2.65);
     actors = [];
@@ -2690,7 +2697,6 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       rect(0, 0, 240, 160, "#020909");
       c.globalAlpha = 1;
     }
-    const saying = words.find(([a, b]) => t >= a && t < b);
     avatar.opacity = 0;
     avatar.sickness = sickness;
     if (saying) speech(saying);
@@ -2785,7 +2791,6 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       }
       cue(hit, "rock", size >= 1 ? 0.54 : 0.21 * size, 2.7 - 1.55 * size, size >= 1 ? 4 : 2, pan);
     }
-    for (const [start] of words) cue(start, "voice", 0.16, 1, 3);
     for (let s = 20.32; s < storyEnd; s += 4.27)
       cue(s, "drop", 0.085, 0.76 + R(4, s) * 0.5, 0, 0.8 * sin(s));
     // Match the stride phase drawn by gait(). Each planted shoe has its own quiet sample.
@@ -2836,12 +2841,14 @@ export function createStory(ctx, A, make, math, face = make(96, 96)) {
       cues.push(q);
       prevContact = q.t;
     }
+    for (const sound of cues) sound.t = playbackTime(sound.t);
+    for (const { start } of dialogue) cue(start, "voice", 0.16, 1, 3);
     cues.sort((a, b) => a.t - b.t);
   }
 
   prepare();
   planSound();
   // Only the timing of each line leaves the story, for the music duck.
-  const lines = words.map(([start, end]) => [start, end]);
+  const lines = dialogue.map(({ start, end }) => [start, end]);
   return { render, avatar, passage, cues, speech: lines, probe: { camera, coil, action, events, hero: (t) => path(route, t) } };
 }
