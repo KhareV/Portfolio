@@ -51,6 +51,8 @@ const pack = (hex) => Buffer.from(hex.slice(1) + "ff", "hex").readUInt32LE();
 test("all nine lines paint opaque frames using the speaker's palette", () => {
   for (const [kind, group] of Object.entries(speakers)) {
     const { base, background, palette } = cast[kind];
+    // Harry is resampled to 96px; Tom and Ginny are drawn on 48px.
+    assert.equal(96 % base.length, 0, "each portrait fills the 96px canvas in whole blocks");
     for (const row of base) {
       assert.equal(row.length, base.length);
       for (const c of row) assert.ok(c === "." || palette[c], c);
@@ -81,13 +83,13 @@ function region(pixels, [x, y, w, h]) {
 }
 
 const eyes = [
-  [[38, 46, 18, 10], [68, 48, 12, 8]],
-  [[42, 42, 18, 10], [66, 43, 12, 8]],
+  [[48, 49, 8, 2], [66, 51, 7, 3]],
+  [[40, 38, 20, 7], [62, 38, 10, 6]],
   [[38, 40, 20, 10], [62, 42, 12, 8]],
 ];
 
 test("a blink closes both eyes even when mouth and effects are changing", () => {
-  const whites = [["p", "q"], ["u", "q"], ["w", "x", "y"]];
+  const whites = [["M", "S", "Q"], ["u", "q"], ["w", "x", "y"]];
   for (const [kind, pair] of eyes.entries()) {
     const light = whites[kind].map((c) => pack(cast[kind].palette[c]));
     for (const line of speakers[kind]) {
@@ -120,7 +122,6 @@ function pupilCenters(kind, line, age) {
 }
 
 for (const [kind, name, rest, glance, downward] of [
-  [0, "Harry", ["gate", 0], ["gate", 0.96], ["rescue", 0.6]],
   [1, "Tom", ["introduction", 0], ["command", 0], ["introduction", 1.1]],
 ]) {
   test(`${name}'s pupils move together on the glance and the downward look`, () => {
@@ -134,21 +135,118 @@ for (const [kind, name, rest, glance, downward] of [
   });
 }
 
-test("Harry's rims and bridge stay fixed on every glance and blink", () => {
-  const rest = faces(0, "gate", 0).pixels;
+test("Harry's head sits centred in the portrait frame", () => {
+  let left = 96, right = -1;
+  for (const row of cast[0].base.slice(0, 80)) {
+    const first = row.search(/[^.]/), last = row.length - 1 - [...row].reverse().join("").search(/[^.]/);
+    if (first >= 0) { left = Math.min(left, first); right = Math.max(right, last); }
+  }
+  assert.ok(Math.abs(left - (95 - right)) <= 1, `margins ${left} and ${95 - right}`);
+});
+
+test("Harry's poses only touch his eyes, brows and mouth", () => {
+  const { base, background, palette } = cast[0];
+  const colors = { ".": background, ...palette };
+  // The brows, the two eyes with their lids, and the lips with the jaw.
+  const moving = [[44, 40, 33, 9], [47, 46, 27, 9], [39, 70, 30, 17]];
+  const inside = (x, y) => moving.some(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h);
+  const seen = new Set();
   for (const line of speakers[0]) {
     for (let frame = 0; frame < 210; frame++) {
-      const { pixels } = faces(0, line, frame / 60);
-      for (let y = 40; y < 64; y++) {
-        for (let x = 30; x < 86; x++) {
-          if (eyes[0].some(([left, top, w, h]) =>
-            x >= left && x < left + w && y >= top && y < top + h)) continue;
-          const i = y * 96 + x;
-          assert.equal(pixels[i], rest[i], line);
-        }
+      const { key, pixels } = faces(0, line, frame / 60);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (let i = 0; i < pixels.length; i++) {
+        const x = i % 96, y = Math.floor(i / 96);
+        if (!inside(x, y)) assert.equal(pixels[i], pack(colors[base[y][x]]), `${line} ${x},${y}`);
       }
     }
   }
+  assert.ok(seen.size >= 30, `only ${seen.size} distinct Harry frames`);
+});
+
+function checkGaze(kind, restLine, raisedLine) {
+  const hidden = ["b", "q", "u"].map((key) => pack(cast[kind].palette[key]));
+  const [near, far] = pupilCenters(kind, restLine, 0);
+  for (const line of speakers[kind]) {
+    for (let frame = 0; frame < 240; frame++) {
+      const age = frame / 60;
+      const pose = eyePose(line, age);
+      if (pose === "closed" || pose === "half") {
+        const { pixels } = faces(kind, line, age);
+        for (const box of eyes[kind]) {
+          assert.ok(region(pixels, box).every((pixel) => !hidden.includes(pixel)), line);
+        }
+        continue;
+      }
+      const [left, right] = pupilCenters(kind, line, age);
+      for (const axis of [0, 1]) {
+        const drift = (left[axis] - near[axis]) - (right[axis] - far[axis]);
+        assert.ok(Math.abs(drift) <= 0.5, `${line} at ${age}s, ${pose}`);
+      }
+    }
+  }
+  const upward = pupilCenters(kind, raisedLine, 0.4);
+  for (const [i, point] of [near, far].entries()) assert.ok(point[1] - upward[i][1] > 1);
+}
+
+test("Tom's eyes track together through turns, dips and blinks", () => {
+  checkGaze(1, "introduction", "command");
+});
+
+test("Harry's irises slide the same way in both eyes", () => {
+  const iris = new Set(["a", "b", "c"].map((k) => pack(cast[0].palette[k])));
+  const centre = (pixels, [x, y, w, h]) => {
+    let sx = 0, n = 0;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (iris.has(pixels[j * 96 + i])) { sx += i; n++; }
+    assert.ok(n, "iris visible");
+    return sx / n;
+  };
+  const at = (line, age) => eyes[0].map((box) => centre(faces(0, line, age).pixels, box));
+  const [near0, far0] = at("gate", 0);
+  let checked = 0;
+  for (const line of speakers[0]) {
+    for (let frame = 0; frame < 240; frame++) {
+      const pose = eyePose(line, frame / 60);
+      if (pose !== "turn" && pose !== "glance") continue;
+      const [near, far] = at(line, frame / 60);
+      assert.ok(near < near0 - 0.5 && far < far0 - 0.5, `${line} ${pose}`);
+      assert.ok(Math.abs((near - near0) - (far - far0)) <= 1, `${line} ${pose}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 0, "a glance appears in Harry's lines");
+});
+
+test("Harry's lips follow the syllables, his jaw drops on open vowels, and a seek restores him", () => {
+  const lips = [53, 70, 14, 4], chin = [39, 75, 30, 10];
+  const crop = (line, time, box) => region(faces(0, line, time).pixels, box).join();
+  const shapes = new Set();
+  for (let frame = 0; frame < 171; frame++) shapes.add(crop("gate", frame / 60, lips));
+  assert.ok(shapes.size >= 6, `${shapes.size} mouth shapes in the gate line`);
+  const still = crop("gate", 0, chin);
+  for (let frame = 0; frame < 171; frame++) {
+    const age = frame / 60, pose = lipPose("gate", age);
+    const dropped = crop("gate", age, chin) !== still;
+    assert.equal(dropped, ["open", "round", "teeth", "shout"].includes(pose), `${pose} at ${age}`);
+  }
+  const rest = faces(0, "gate", 0).pixels.slice();
+  faces(0, "gate", 2.1);
+  assert.deepEqual(faces(0, "gate", 0).pixels, rest);
+});
+
+test("Tom's brow, lips and chin move independently and reset on a seek", () => {
+  const crop = (time, box) => region(faces(1, "introduction", time).pixels, box);
+  const brow = [40, 33, 34, 5], lips = [49, 56, 16, 8], chin = [40, 64, 24, 10];
+  const rest = faces(1, "introduction", 0).pixels.slice();
+  // He raises a brow at the end of the rounded vowel, before closing his lips.
+  assert.notDeepEqual(crop(0.7, brow), crop(0.76, brow));
+  assert.deepEqual(crop(0.7, lips), crop(0.76, lips));
+  assert.deepEqual(crop(0.7, chin), crop(0.76, chin));
+  assert.notDeepEqual(crop(0, chin), crop(0.7, chin));
+  assert.deepEqual(crop(0, chin), crop(0.8, chin));
+  assert.notDeepEqual(crop(0, lips), crop(3.5, lips));
+  assert.deepEqual(faces(1, "introduction", 0).pixels, rest);
 });
 
 test("the tear and the diary dissolve reset on a backward seek", () => {
